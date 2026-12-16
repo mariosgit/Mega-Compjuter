@@ -118,6 +118,7 @@ export default function App() {
 
 const READING: { title: string; href: string; what: string }[] = [
   { title: 'Original articles and documentation', href: 'https://hc-ddr.hucki.net/wiki/doku.php/tiny/dokumentation', what: 'J+T build series 1987–1991, ES 2.3 / ES 4.0, ABC Einchip-Mikrorechner (hc-ddr.hucki.net)' },
+  { title: 'Jugend+Technik archive', href: 'https://mathematikalpha.de/zeitschrift-jugendtechnik', what: 'All issues 1953–1990 as PDF, including the original JU+TE series 7/1987 – 2/1988 (mathematikalpha.de)' },
   { title: 'tiny-computer.de', href: 'https://www.tiny-computer.de/', what: 'Information and software for the Tiny' },
   { title: 'JU-TE-Computer on GitHub', href: 'https://github.com/boert/JU-TE-Computer', what: 'Schematics and firmware of the 2K and 6K Tiny' },
   { title: 'JTCEMU', href: 'https://hc-ddr.hucki.net/wiki/doku.php/tiny/jtcemu', what: 'The Java emulator by Jens Müller, source of the BASIC ROM image' },

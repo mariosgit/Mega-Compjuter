@@ -110,6 +110,7 @@ as#:40
 |---|---|
 | PCB and Firmware | https://github.com/boert/JU-TE-Computer |
 | Original Articles and lots of stuff | https://hc-ddr.hucki.net/wiki/doku.php/tiny/dokumentation |
+| All Jugend+Technik issues 1953–1990 as PDF (incl. the original JU+TE articles 7/1987 – 2/1988) | https://mathematikalpha.de/zeitschrift-jugendtechnik |
 | Forum | https://www.robotrontechnik.de/html/forum/thwb/showtopic.php?threadid=16374 |
 | Z80 on Arduino | https://hackaday.com/2020/07/17/a-z80-board-with-very-few-parts/ |
 | Z8681 (=UB88xx) data sheet | http://bitsavers.informatik.uni-stuttgart.de/components/zilog/z8/Z8681_Data_Sheet_Mar83.pdf |
