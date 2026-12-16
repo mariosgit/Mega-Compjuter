@@ -314,6 +314,54 @@ ${setewLines(900, 10, PIXEL_MC_ADDR, PIXEL_MC)}`,
 400 RETURN`,
   },
   {
+    name: 'Mystify',
+    systems: ['es40'],
+    note: 'A line whose ends bounce off the screen edges, with a trail of 16 lines in changing colours. The oldest line is drawn again in the background colour (Z=2) to erase it; the 16 line positions are kept in a ring buffer in free RAM at F400h (PROC SETEW / GETEW). CALL %81B reads the keyboard without waiting (key code in register 6Dh, 0 = none): any key stops.',
+    listing: `10 PROC PTC[12];LET A=40,B=20,C=250,D=160,E=7,F=5,G=-6,H=4,K=0,N=0,Q=13,R=0
+15 CALL %81B;IF GETR[%6D]<>0 THEN GOTO 15
+20 LET M=%F400+(K*8)
+30 IF N=1 THEN LET V=GETEW[M],W=GETEW[M+2],X=GETEW[M+4],Y=GETEW[M+6],Z=2;CALL %17F7
+40 LET V=A,W=B,X=C,Y=D,Z=Q;CALL %17F7
+50 PROC SETEW[M,A];PROC SETEW[M+2,B];PROC SETEW[M+4,C];PROC SETEW[M+6,D]
+60 LET K=K+1;IF K>15 THEN LET K=0,N=1
+70 LET A=A+E;IF A<0 THEN LET A=0-A,E=0-E
+71 IF A>319 THEN LET A=638-A,E=0-E
+72 LET B=B+F;IF B<0 THEN LET B=0-B,F=0-F
+73 IF B>191 THEN LET B=382-B,F=0-F
+74 LET C=C+G;IF C<0 THEN LET C=0-C,G=0-G
+75 IF C>319 THEN LET C=638-C,G=0-G
+76 LET D=D+H;IF D<0 THEN LET D=0-D,H=0-H
+77 IF D>191 THEN LET D=382-D,H=0-H
+80 LET R=R+1;IF R>5 THEN LET R=0,Q=Q+2;IF Q>15 THEN LET Q=5
+90 CALL %81B;IF GETR[%6D]=0 THEN GOTO 20
+100 PROC PTC[12];END`,
+  },
+  {
+    name: 'Moiré',
+    systems: ['es40'],
+    note: 'Lines from the centre to every 5th point of the border, each in the next colour. Where the lines crowd together, the eye sees moiré patterns. A key clears the screen.',
+    listing: `10 PROC PTC[12];LET V=160,W=96,X=0,Y=0,Z=3
+20 CALL %17F7;GOSUB 100;LET X=X+5;IF X<319 THEN GOTO 20
+30 LET X=319;CALL %17F7;GOSUB 100;LET Y=Y+4;IF Y<191 THEN GOTO 30
+40 LET Y=191;CALL %17F7;GOSUB 100;LET X=X-5;IF X>0 THEN GOTO 40
+50 LET X=0;CALL %17F7;GOSUB 100;LET Y=Y-4;IF Y>0 THEN GOTO 50
+60 CALL %17F4;PROC PTC[12];END
+100 LET Z=Z+1;IF Z>15 THEN LET Z=3
+110 RETURN`,
+  },
+  {
+    name: 'Fadengrafik',
+    systems: ['es40'],
+    note: 'String art: straight lines between evenly spaced points on two edges form a curve (a parabola), here in all four corners in four colours. A key clears the screen.',
+    listing: `10 PROC PTC[12];LET I=0
+20 LET V=0,W=I*6,X=I*10,Y=191,Z=7;CALL %17F7
+30 LET V=319,W=191-(I*6),X=319-(I*10),Y=0,Z=13;CALL %17F7
+40 LET V=I*10,W=0,X=0,Y=191-(I*6),Z=11;CALL %17F7
+50 LET V=319-(I*10),W=191,X=319,Y=I*6,Z=5;CALL %17F7
+60 LET I=I+1;IF I<32 THEN GOTO 20
+70 CALL %17F4;PROC PTC[12];END`,
+  },
+  {
     name: 'DRAW (Heft)',
     systems: ['es40'],
     note: 'Example 1 from the ES 4.0 booklet (section 14.1): text crossed out with two DRAW lines in colour 15.',

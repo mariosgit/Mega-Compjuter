@@ -600,6 +600,37 @@ summary:focus-visible {
 .chip:hover {
   border-color: var(--accent);
 }
+.chip-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.sw-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sw-file label.btn {
+  display: inline-block;
+}
+.sw-file:focus-within label.btn {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.sw-loaded {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sw-addr {
+  width: 7.5ch;
+  font: 0.85rem var(--mono);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 5px 6px;
+}
 .listing {
   width: 100%;
   font: 0.85rem/1.45 var(--mono);

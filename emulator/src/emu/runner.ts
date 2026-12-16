@@ -10,6 +10,7 @@ import { Beeper } from './audio'
 import { CPU_HZ } from './ub8830'
 import { listingToBytes, listingToKeys, listingToLetters, programToText } from './basic'
 import { SYSTEMS, type RamSize, type SystemProfile } from './systems'
+import { hex4, type ProgramImage } from './programfile'
 
 /** 1, 2, 4 = times real speed; 0 = as fast as the browser allows. */
 export type Speed = 0 | 1 | 2 | 4
@@ -150,6 +151,31 @@ export class Emulator {
     bytes.forEach((b, i) => this.machine.poke(start + i, b))
     this.notify()
     return { bytes: bytes.length, errors, switchedRam }
+  }
+
+  /**
+   * RESET, then put a memory image into RAM, as LOAD from tape would. If the RAM does not reach
+   * down to its address (e.g. 8000h needs 32 KByte), switch to the smallest size that does (power cycle).
+   */
+  loadImage(img: ProgramImage): { switchedRam: RamSize | null; fits: boolean } {
+    let switchedRam: RamSize | null = null
+    const needed = this.profile.ramSizes.find((s) => this.profile.id !== '2k' && 0x10000 - s <= img.addr)
+    if (needed && this.machine.ramSize < needed) {
+      this.setRamSize(needed)
+      switchedRam = needed
+    } else this.reset() // back to the EDI, whatever runs now (RAM stays)
+    this.machine.runSeconds(1) // let the OS come up before anything is loaded or typed
+    this.player.clear()
+    img.bytes.forEach((b, i) => this.machine.poke(img.addr + i, b))
+    this.notify()
+    const ramFrom = 0x10000 - Math.max(this.machine.ramSize, 0x2000) // small RAM is mirrored over E000-FFFF
+    return { switchedRam, fits: img.addr >= ramFrom && img.addr + img.bytes.length <= 0x10000 }
+  }
+
+  /** Start a loaded image from the EDI: R (RUN) for BASIC, otherwise MON (M) and J<start>. */
+  startImage(img: ProgramImage): void {
+    if (img.kind === 'basic') this.typeText('R\n')
+    else this.typeText(`M\nJ${hex4(img.start)}\n`)
   }
 
   get typing(): boolean {

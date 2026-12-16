@@ -7,6 +7,8 @@ import { Video6K } from '../src/emu/video6k'
 import type { Tape } from '../src/emu/tape'
 import { examplesFor } from '../src/examples'
 import { CPU_HZ } from '../src/emu/ub8830'
+import { parseProgramFile } from '../src/emu/programfile'
+import { softwareFor, softwareImage } from '../src/software'
 
 /** A powered-on machine of the given system, with helpers in emulated time. */
 function boot(id: SystemId) {
@@ -160,5 +162,47 @@ describe('ROM graphics', () => {
     expect(v.colorBits(20, 100)).toBe(15)
     expect(v.colorBits(30, 100)).toBe(2) // background: blue
     expect(m.rgb(20, 100)).toEqual([255, 255, 255])
+  })
+})
+
+describe('program files and bundled software', () => {
+  test('a KC file (.jtc) carries name and load address; raw images are BASIC or machine code', () => {
+    const body = [0x80, 0x0a, 0x50, 0x22, 0x48, 0x49, 0x22, 0x0d, 0x00] // 10 PRINT "HI"
+    const jtc = new Uint8Array(0x80 + body.length)
+    jtc.set([...'HALLO'].map((c) => c.charCodeAt(0)))
+    jtc.set([2, 0x00, 0xe0, 0x08, 0xe0], 0x10)
+    jtc.set(body, 0x80)
+    const img = parseProgramFile('hallo.jtc', jtc)
+    expect(img).toMatchObject({ name: 'HALLO', addr: 0xe000, kind: 'basic' })
+    expect([...img.bytes]).toEqual(body)
+    const mc = parseProgramFile('life_8.bin', new Uint8Array([0x31, 0x10, 0x8d, 0x80, 0x00]), 0x8000)
+    expect(mc).toMatchObject({ addr: 0x8000, kind: 'mc', start: 0x8000 })
+  })
+
+  test('a machine-code image for 8000h switches to 32 KByte and starts with J8000', () => {
+    const { emu, run } = boot('es40')
+    const img = parseProgramFile('loop.bin', new Uint8Array([0x8d, 0x80, 0x00]), 0x8000) // JP 8000h
+    const r = emu.loadImage(img)
+    expect(r).toEqual({ switchedRam: 32768, fits: true })
+    emu.startImage(img)
+    while (emu.player.pending) run(0.1)
+    run(0.5)
+    expect(emu.machine.cpu.pc).toBeGreaterThanOrEqual(0x8000)
+    expect(emu.machine.cpu.pc).toBeLessThan(0x8003)
+  })
+
+  test.each(softwareFor('es40').map((e) => [e.name, e] as const))('ES 4.0 software: %s starts and draws', (_, e) => {
+    const { emu, m, run } = boot('es40')
+    const img = softwareImage('es40', e)
+    expect(img.kind).toBe('basic')
+    expect(emu.loadImage(img).fits).toBe(true)
+    emu.startImage(img)
+    run(6)
+    expect(m.cpu.lastIllegal).toBe(-1)
+    expect(m.screenText()!.split('\n').some((l) => /^E\d/.test(l.trim()))).toBe(false)
+    // something besides the background colour is on the screen
+    let other = 0
+    for (let y = 0; y < 192; y += 4) for (let x = 0; x < 320; x += 4) if (m.video6k!.colorBits(x, y) !== 2) other++
+    expect(other).toBeGreaterThan(10) // a few text lines at least
   })
 })

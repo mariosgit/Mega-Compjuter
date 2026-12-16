@@ -65,7 +65,15 @@ ES 2.3 and ES 4.0:
   the long-keyword listings of the examples; ES 2.3 wants five-digit line numbers. An `INPUT` number must start
   at the left edge of the line, so the 2K examples with `INPUT "TEXT"X` are listed for the 2K system only.
 - Examples: *Smiley (PLOT)* and *Linien (DRAW)* for ES 2.3; *Farbfächer*, *Smiley (Farbe)* and the three
-  graphics examples of the ES 4.0 booklet (section 14.1) for ES 4.0. `CALL %17F4` waits for a key.
+  graphics examples of the ES 4.0 booklet (section 14.1) for ES 4.0, plus *Mystify* (a bouncing line with an
+  erased trail, non-blocking key check via `CALL %81B` and register 6Dh), *Moiré* and *Fadengrafik*.
+  `CALL %17F4` waits for a key.
+- *Software* (ES 4.0): 23 colour games by Wolfgang Kott (WOKO-Soft, 2015–2021, free to use), one click loads
+  and starts one (`software/es40/`, see `software/SOURCE.md`). *Load file…* takes `.bin` / `.jtc` images from
+  the [hc-ddr software page](https://hc-ddr.hucki.net/wiki/doku.php/tiny/software): raw images load at E000h
+  (8000h for files named `…_8…`, switching to 32 KByte), KC files at the address in their header. BASIC
+  starts with `R`, machine code with `M` and `J<address>`. Tetris, Sokoban, Mine, Life, Wurmi, Apollo 2021 and
+  the ES 4.0 cassette programs all run this way.
 - Tapes are tagged with their system; the cassette panel lists only tapes of the current one.
 - *The originals*: the J+T articles and booklets from `public/ref/` open in a PDF popup (on GitHub Pages and
   `npm run dev`). The single-file artifact leaves the 27 MB out and links to hc-ddr.hucki.net instead.
@@ -87,7 +95,9 @@ ES 2.3 and ES 4.0:
 | `src/emu/keyboard.ts` | Key tables from the OS ROM (2K 0F00h; ES 2.3 0F00h/0F40h; ES 4.0 levels at 1D00h), timed key taps |
 | `src/emu/tape.ts` | Virtual cassette (2K: tone envelope on P36 → P30; ES: raw FSK signal) |
 | `src/emu/basic.ts` | Listing → keystrokes or letter form, RAM → listing |
-| `src/emu/runner.ts` | Real-time loop, speed control, sound |
+| `src/emu/runner.ts` | Real-time loop, speed control, sound, loading memory images |
+| `src/emu/programfile.ts` | `.bin` / `.jtc` (KC) program files → memory image, BASIC or machine code |
+| `src/software.ts` | Catalogue of the bundled programs (`software/`, embedded by `scripts/gen-roms.mjs`) |
 | `src/components/*` | React UI |
 
 ## Hardware facts the emulation relies on
@@ -116,5 +126,6 @@ ES 2.3 and ES 4.0:
   The ROM contents are not under an open-source license.
 - Z8 behaviour and timing: Zilog Z8 datasheet, cross-checked against MAME's z8 core (BSD-3-Clause).
 - Example programs: J+T 12/1987; ES 4.0 graphics examples from its booklet (section 14.1).
+- ES 4.0 games: Wolfgang Kott (WOKO-Soft), from hc-ddr.hucki.net (`software_tiny6k.zip`, `software_12_2022.zip`).
 - ES 2.3 and ES 4.0: Harun Scheutzow (SWB), `public/ref/es_2_3.pdf`, `public/ref/6k_es_40.pdf`. ROM images and
   the 6K machine model from JTCEMU 2.1c.

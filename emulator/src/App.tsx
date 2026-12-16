@@ -5,6 +5,7 @@ import { isSystemId, SYSTEMS, SYSTEM_IDS, type SystemId } from './emu/systems'
 import { Screen } from './components/Screen'
 import { Keyboard } from './components/Keyboard'
 import { ProgramPanel } from './components/ProgramPanel'
+import { SoftwarePanel } from './components/SoftwarePanel'
 import { TapePanel } from './components/TapePanel'
 import { MachinePanel } from './components/MachinePanel'
 import { DebugPanel } from './components/DebugPanel'
@@ -119,6 +120,7 @@ export default function App() {
         </div>
 
         <aside className="side">
+          {sys.editor === 'letters' && <SoftwarePanel emu={emu} />}
           <ProgramPanel emu={emu} />
           <TapePanel emu={emu} />
           <MachinePanel emu={emu} />
