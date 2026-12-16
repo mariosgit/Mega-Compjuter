@@ -87,6 +87,31 @@ describe('JU+TE machine', () => {
     expect(Array.from({ length: 12 }, (_, i) => m.peek(0xe000 + i))).toEqual(before)
   })
 
+  test('Grafik: Smiley draws face, eyes and mouth, a key clears the screen', () => {
+    const emu = new Emulator(2048)
+    emu.machine.runSeconds(1)
+    const ex = EXAMPLES.find((e) => e.name === 'Grafik: Smiley')!
+    expect(listingToKeys(ex.listing).errors).toEqual([])
+    expect(emu.loadListing(ex.listing).errors).toEqual([])
+    const kp = new KeyPlayer(emu.machine)
+    kp.push(...emu.keys.tapsForCode(0x2b)) // RUN
+    kp.run(55)
+    const rows = emu.machine.screenAscii().split('\n')
+    // face: circle r=20 around (32,32)
+    expect(rows[12].slice(27, 38)).toBe('.#########.')
+    expect(rows[52].slice(27, 38)).toBe('.#########.')
+    expect(rows[32][12] + rows[32][52]).toBe('##')
+    // eyes: 3x5 blocks at x 24-26 and 38-40
+    for (let y = 21; y < 26; y++) expect(rows[y].slice(23, 42)).toBe('.###...........###.')
+    // mouth: lower arc of r=12, bottom flat at row 44
+    expect(rows[44].slice(29, 36)).toBe('#######')
+    expect(rows[33].slice(13, 52)).toBe('.'.repeat(39))
+    kp.push(...emu.keys.tapsForChar('1'))
+    kp.run(2)
+    // cleared; only the OS's END message is left in the top text lines
+    expect(emu.machine.screenAscii().split('\n').slice(21, 64).join('')).not.toContain('#')
+  })
+
   test('Turm von Hanoi: loads into RAM (switching to 8 KByte), runs, moves a stone', () => {
     const emu = new Emulator(2048)
     emu.machine.runSeconds(1)

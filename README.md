@@ -12,13 +12,13 @@ browser, including a bus trace for comparison with the shield. Try it at
 
 # Wath's this ?
 
-Arduino MEGA Shield with a UB8830 on top. The UB8833 is a Ostblock version of a Zilog Z8682 with a view quirks.
+Arduino MEGA Shield with a UB8830 on top. The UB8830 is a Ostblock version of a Zilog Z8682 with a view quirks.
 
 A bit like these things... http://8bitforce.com/projects/retroshield/ [Or here the Z80 code](https://gitlab.com/8bitforce/retroshield-arduino/-/blob/master/kz80/kz80_test/kz80_test.ino?ref_type=heads)
 
 ### Bugs / Improvements
 
-* UB8833 reset(pin6) to some pin(45) ! keep it low until all ports initialize.
+* UB8830 reset(pin6) to some pin(45) ! keep it low until all ports initialize.
 * LEDs for AS,RW,DS ?
 * Fuse ? The Z8 needs 180mA !?
 * break out some more arduino pins for debugging.
@@ -36,7 +36,7 @@ From Z8 datasheet...
 
 ### Reset
 
-8833 RESET-Eingang (vgl . Kapitel 1). Hat er nach eingeschwungener
+8830 RESET-Eingang (vgl . Kapitel 1). Hat er nach eingeschwungener
 Spannungs- und Taktversorgung für mindestens **18** Taktperioden
 Nullpegel, erzeugt er im Inneren des Einchip-Mikrorechners einige
 festgelegte Zustände . 
@@ -86,7 +86,7 @@ as#:40
 
 # PCB
 
-| ATMega Pin Port | UB8833 | Comments |
+| ATMega Pin Port | UB8830 | Comments |
 |---|---|---|
 | PA | AdrHi | hi adr byte |
 | PC | AdrLow/Data bus | multiplexed Data/Adr bus |

@@ -35,6 +35,8 @@ npm run build:artifact # single self-contained HTML in dist-artifact/
   puts it there directly, as LOAD from tape would. Programs that don't fit switch the RAM to 8 KByte.
 - Examples from the articles: Zählprogramm, Mittelwert, Kreisberechnung, Mondlandung (J+T 12/1987) and
   Turm von Hanoi (J+T 9/1989, 2 KByte, graphics via `PROC SETEW`, melody via timer T1).
+  *Grafik: Smiley* (new, not from the articles) shows pixel graphics from BASIC: a set-pixel subroutine with
+  `GETEB`/`SETEB` on the picture memory and a Bresenham circle routine.
 - *Cassette*: every SAVE is recorded as a tape (kept in the browser). To load, press `SHIFT O`, then Play.
 - *The originals*: the J+T articles and booklets from `public/ref/` open in a PDF popup (on GitHub Pages and
   `npm run dev`). The single-file artifact leaves the 27 MB out and links to hc-ddr.hucki.net instead.

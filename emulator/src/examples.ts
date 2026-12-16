@@ -71,6 +71,33 @@ export const EXAMPLES: Example[] = [
 160 PRINT "LANDUNG!";END`,
   },
   {
+    name: 'Grafik: Smiley',
+    note: 'Pixel graphics from BASIC: a smiley drawn straight into the picture memory (FE00h, 8 bytes per row, a 0 bit is a lit pixel). 500 sets one pixel with GETEB/SETEB, 300 draws a Bresenham circle (F=1: only the lower arc, for the mouth). Takes ~50 s, since the CPU spends most of its time making the TV picture. Any key clears the screen.',
+    listing: `10 CALL %8DD
+20 LET P=32,Q=32,R=20,F=0;GOSUB 300
+30 LET R=12,F=1;GOSUB 300
+40 LET V=21
+50 LET U=24
+60 GOSUB 500;LET U=U+14;GOSUB 500;LET U=U-13;IF U<27 THEN GOTO 60
+70 LET V=V+1;IF V<26 THEN GOTO 50
+80 PROC SETR[%5B,%7B];IF GTC=0 THEN GOTO 80
+90 CALL %8DD;END
+300 LET X=0,Y=R,D=3-(2*R)
+310 LET U=P+X,V=Q+Y;GOSUB 500;LET U=P-X;GOSUB 500
+320 IF F=1 THEN GOTO 350
+330 LET V=Q-Y;GOSUB 500;LET U=P+X;GOSUB 500
+340 LET U=P+Y,V=Q-X;GOSUB 500;LET U=P-Y;GOSUB 500
+350 IF X<(F*4) THEN GOTO 370
+360 LET U=P+Y,V=Q+X;GOSUB 500;LET U=P-Y;GOSUB 500
+370 IF D<0 THEN LET D=D+(4*X)+6;GOTO 390
+380 LET D=D+(4*(X-Y))+10,Y=Y-1
+390 LET X=X+1;IF X<=Y THEN GOTO 310
+400 RETURN
+500 LET A=%FE00+(V*8)+(U/8),M=%80,K=U$M8
+510 IF K>0 THEN LET M=M/2,K=K-1;GOTO 510
+520 PROC SETEB[A,GETEB[A]$ANOT[M]];RETURN`,
+  },
+  {
     name: 'Turm von Hanoi',
     note: 'J+T 9/1989: move the 5-stone tower from left to right. Press 1, 2 or 3 for the source, then the target stand. Needs 2 KByte for the program, so the RAM is set to 8 KByte.',
     minRam: 8192,
