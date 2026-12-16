@@ -37,6 +37,9 @@ npm run build:artifact # single self-contained HTML in dist-artifact/
   Turm von Hanoi (J+T 9/1989, 2 KByte, graphics via `PROC SETEW`, melody via timer T1).
   *Grafik: Smiley* (new, not from the articles) shows pixel graphics from BASIC: a set-pixel subroutine with
   `GETEB`/`SETEB` on the picture memory and a Bresenham circle routine.
+  *Grafik: Smiley (MC)* draws the same with the point graphics machine code from J+T 3/1988 (poked to FCA0h by
+  the program: `CALL %FCA0` set, `%FCB0` clear, `%FCBB` read pixel X,Y), about 7× faster; needs 8 KByte RAM.
+  An example's `minRam` makes *Type*/*Load* switch the RAM first.
 - *Cassette*: every SAVE is recorded as a tape (kept in the browser). To load, press `SHIFT O`, then Play.
 - *The originals*: the J+T articles and booklets from `public/ref/` open in a PDF popup (on GitHub Pages and
   `npm run dev`). The single-file artifact leaves the 27 MB out and links to hc-ddr.hucki.net instead.

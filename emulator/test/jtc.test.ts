@@ -4,7 +4,7 @@ import { KeyMapper, KeyPlayer } from '../src/emu/keyboard'
 import { listingToBytes, listingToKeys, programToText } from '../src/emu/basic'
 import { Emulator } from '../src/emu/runner'
 import { TapeDeck, type Tape } from '../src/emu/tape'
-import { EXAMPLES } from '../src/examples'
+import { EXAMPLES, PIXEL_MC, PIXEL_MC_ADDR } from '../src/examples'
 
 /** Glyphs of the 2K OS font (4x5 in a 5x8 cell), read from the ROM's output. */
 function screenRows(m: JuTe): string[] {
@@ -109,6 +109,33 @@ describe('JU+TE machine', () => {
     kp.push(...emu.keys.tapsForChar('1'))
     kp.run(2)
     // cleared; only the OS's END message is left in the top text lines
+    expect(emu.machine.screenAscii().split('\n').slice(21, 64).join('')).not.toContain('#')
+  })
+
+  test('Grafik: Smiley (MC): pokes the J+T 3/1988 pixel routine, draws in ~7 s instead of ~50 s', () => {
+    const emu = new Emulator(2048)
+    emu.machine.runSeconds(1)
+    const ex = EXAMPLES.find((e) => e.name === 'Grafik: Smiley (MC)')!
+    expect(listingToKeys(ex.listing).errors).toEqual([])
+    const r = emu.loadListing(ex.listing, ex.minRam)
+    expect(r.errors).toEqual([])
+    expect(r.switchedRam).toBe(true) // FCA0h would hit the program in mirrored 2 KByte
+    expect(emu.machine.ramSize).toBe(8192)
+    const kp = new KeyPlayer(emu.machine)
+    kp.push(...emu.keys.tapsForCode(0x2b)) // RUN
+    kp.run(10)
+    expect(Array.from({ length: PIXEL_MC.length }, (_, i) => emu.machine.peek(PIXEL_MC_ADDR + i))).toEqual(PIXEL_MC)
+    expect(emu.machine.cpu.lastIllegal).toBe(-1)
+    // same smiley as the BASIC one, one row higher (the routine counts Y from the bottom)
+    const rows = emu.machine.screenAscii().split('\n')
+    expect(rows[11].slice(27, 38)).toBe('.#########.')
+    expect(rows[51].slice(27, 38)).toBe('.#########.')
+    expect(rows[31][12] + rows[31][52]).toBe('##')
+    for (let y = 20; y < 25; y++) expect(rows[y].slice(23, 42)).toBe('.###...........###.')
+    expect(rows[43].slice(29, 36)).toBe('#######')
+    expect(rows[32].slice(13, 52)).toBe('.'.repeat(39))
+    kp.push(...emu.keys.tapsForChar('1'))
+    kp.run(2)
     expect(emu.machine.screenAscii().split('\n').slice(21, 64).join('')).not.toContain('#')
   })
 

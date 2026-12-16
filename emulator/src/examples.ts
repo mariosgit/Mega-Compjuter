@@ -9,6 +9,36 @@ export interface Example {
   minRam?: RamSize
 }
 
+/**
+ * Point graphics routines from J+T 3/1988 (pp. 232-235), 96 bytes at FCA0h. The OS has no pixel
+ * routines of its own (only CALL %8DD, clear screen). They take the BASIC variables X, Y straight
+ * from the Z8 registers (4Fh, 51h); Y = 0 is the bottom row.
+ *   CALL %FCA0  set pixel (X,Y)      CALL %FCB0  clear pixel (X,Y)
+ *   CALL %FCBB  read pixel (X,Y) into Z (1 = lit)
+ */
+export const PIXEL_MC_ADDR = 0xfca0
+export const PIXEL_MC = `
+70 FD 31 70 D6 FC CE 60 E2 52 32 92 30 50 FD AF
+70 FD 31 70 D6 FC CE 42 32 8B F0 70 FD 31 70 D6
+FC CE B0 52 B0 53 72 23 EB E3 20 53 8B DF 0C FF
+1C F8 B0 E2 38 51 56 E3 3F 90 E3 90 E3 10 E3 10
+E2 22 13 32 02 2C 01 38 4F 56 E3 3F 3E 00 E3 E0
+E2 76 E3 07 EB F7 90 E3 F0 E3 02 13 82 30 AF 00`
+  .trim()
+  .split(/\s+/)
+  .map((h) => parseInt(h, 16))
+
+/** BASIC lines that poke `bytes` at `addr` with PROC SETEW, `perLine` words per line, ending in RETURN. */
+function setewLines(first: number, step: number, addr: number, bytes: number[], perLine = 3): string {
+  const hex = (n: number, w: number) => n.toString(16).toUpperCase().padStart(w, '0')
+  const stmts: string[] = []
+  for (let i = 0; i < bytes.length; i += 2) stmts.push(`PROC SETEW[%${hex(addr + i, 4)},%${hex((bytes[i] << 8) | (bytes[i + 1] ?? 0), 4)}]`)
+  const lines: string[] = []
+  for (let i = 0; i < stmts.length; i += perLine) lines.push(`${first + (i / perLine) * step} ${stmts.slice(i, i + perLine).join(';')}`)
+  lines[lines.length - 1] += ';RETURN'
+  return lines.join('\n')
+}
+
 export const EXAMPLES: Example[] = [
   {
     name: 'Hallo',
@@ -80,7 +110,7 @@ export const EXAMPLES: Example[] = [
 50 LET U=24
 60 GOSUB 500;LET U=U+14;GOSUB 500;LET U=U-13;IF U<27 THEN GOTO 60
 70 LET V=V+1;IF V<26 THEN GOTO 50
-80 PROC SETR[%5B,%7B];IF GTC=0 THEN GOTO 80
+80 PROC SETR[%5B,%7B];LET K=GTC;IF K=0 THEN GOTO 80
 90 CALL %8DD;END
 300 LET X=0,Y=R,D=3-(2*R)
 310 LET U=P+X,V=Q+Y;GOSUB 500;LET U=P-X;GOSUB 500
@@ -96,6 +126,32 @@ export const EXAMPLES: Example[] = [
 500 LET A=%FE00+(V*8)+(U/8),M=%80,K=U$M8
 510 IF K>0 THEN LET M=M/2,K=K-1;GOTO 510
 520 PROC SETEB[A,GETEB[A]$ANOT[M]];RETURN`,
+  },
+  {
+    name: 'Grafik: Smiley (MC)',
+    note: 'The smiley again, with the point graphics machine code from J+T 3/1988: GOSUB 900 pokes the 96 bytes to FCA0h with PROC SETEW, then CALL %FCA0 sets the pixel (X,Y): done in ~7 s instead of ~50 s. The routine reads the variables X and Y itself (Y = 0 is the bottom row); CALL %FCB0 clears a pixel, CALL %FCBB reads it into Z. Needs 8 KByte RAM: with 2 KByte, FCA0h is a mirror of E4A0h, inside the BASIC program.',
+    minRam: 8192,
+    listing: `10 CALL %8DD;GOSUB 900
+20 LET P=32,Q=32,R=20,F=0;GOSUB 300
+30 LET R=12,F=1;GOSUB 300
+40 LET Y=39
+50 LET X=24
+60 CALL %FCA0;LET X=X+14;CALL %FCA0;LET X=X-13;IF X<27 THEN GOTO 60
+70 LET Y=Y+1;IF Y<44 THEN GOTO 50
+80 PROC SETR[%5B,%7B];LET K=GTC;IF K=0 THEN GOTO 80
+90 CALL %8DD;END
+300 LET I=0,J=R,D=3-(2*R)
+310 LET X=P+I,Y=Q-J;CALL %FCA0;LET X=P-I;CALL %FCA0
+320 IF F=1 THEN GOTO 350
+330 LET Y=Q+J;CALL %FCA0;LET X=P+I;CALL %FCA0
+340 LET X=P+J,Y=Q+I;CALL %FCA0;LET X=P-J;CALL %FCA0
+350 IF I<(F*4) THEN GOTO 370
+360 LET X=P+J,Y=Q-I;CALL %FCA0;LET X=P-J;CALL %FCA0
+370 IF D<0 THEN LET D=D+(4*I)+6;GOTO 390
+380 LET D=D+(4*(I-J))+10,J=J-1
+390 LET I=I+1;IF I<=J THEN GOTO 310
+400 RETURN
+${setewLines(900, 10, PIXEL_MC_ADDR, PIXEL_MC)}`,
   },
   {
     name: 'Turm von Hanoi',

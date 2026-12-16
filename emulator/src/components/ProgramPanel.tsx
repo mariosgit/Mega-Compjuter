@@ -12,18 +12,20 @@ export function ProgramPanel({ emu }: { emu: Emulator }) {
   const [message, setMessage] = useState<string | null>(null)
 
   const typing = emu.typing
+  // RAM an example needs beyond its size (e.g. machine code above the program)
+  const minRam = EXAMPLES.find((ex) => ex.listing === text)?.minRam
   const remaining = emu.player.pending
 
   const type = () => {
     emu.beeper.resume()
-    const errors = emu.typeListing(text, clearFirst)
+    const errors = emu.typeListing(text, clearFirst, minRam)
     setMessage(errors.length ? `Typed with warnings: ${errors.join('; ')}` : null)
   }
 
   const load = () => {
-    const r = emu.loadListing(text)
+    const r = emu.loadListing(text, minRam)
     const parts = [`Loaded ${r.bytes} bytes at E000h. Press + (RUN).`]
-    if (r.switchedRam) parts.push('RAM switched to 8 KByte, the program did not fit.')
+    if (r.switchedRam) parts.push('RAM switched to 8 KByte (power cycle), the program needs it.')
     if (r.errors.length) parts.push(`Warnings: ${r.errors.join('; ')}`)
     setMessage(parts.join(' '))
   }

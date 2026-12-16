@@ -86,9 +86,9 @@ export class Emulator {
   }
 
   /** Type a BASIC listing into the editor (NEW first if requested). */
-  typeListing(listing: string, clearFirst: boolean): string[] {
+  typeListing(listing: string, clearFirst: boolean, minRam?: RamSize): string[] {
     const { strokes, errors } = listingToKeys(listing)
-    if (this.ensureSpace(listingToBytes(listing).bytes.length)) errors.unshift('RAM switched to 8 KByte (program too big)')
+    if (this.ensureSpace(listingToBytes(listing).bytes.length, minRam)) errors.unshift('RAM switched to 8 KByte')
     if (clearFirst) this.player.push(...this.keys.tapsForCode(0x08).map((t) => ({ ...t, pause: 0.3 }))) // NEW
     for (const s of strokes) this.player.push(...this.keys.tapsForChar(s))
     return errors
@@ -103,18 +103,22 @@ export class Emulator {
     return size <= 0x2000 ? size - 0x300 : 0x1d00
   }
 
-  /** Switch to 8 KByte RAM (power cycle) if a program of `bytes` does not fit. Returns true if switched. */
-  ensureSpace(bytes: number): boolean {
-    if (bytes <= this.programSpace || this.machine.ramSize >= 0x2000) return false
+  /**
+   * Switch to 8 KByte RAM (power cycle) if a program of `bytes` does not fit, or the program
+   * needs `minRam` (e.g. machine code above it). Returns true if switched.
+   */
+  ensureSpace(bytes: number, minRam = 0): boolean {
+    if (this.machine.ramSize >= 0x2000) return false
+    if (bytes <= this.programSpace && minRam <= this.machine.ramSize) return false
     this.setRamSize(0x2000)
     this.machine.runSeconds(1) // let the OS come up before anything is typed or loaded
     return true
   }
 
   /** Put a listing straight into RAM, as LOAD from tape would. */
-  loadListing(listing: string): { bytes: number; errors: string[]; switchedRam: boolean } {
+  loadListing(listing: string, minRam?: RamSize): { bytes: number; errors: string[]; switchedRam: boolean } {
     const { bytes, errors } = listingToBytes(listing)
-    const switchedRam = this.ensureSpace(bytes.length)
+    const switchedRam = this.ensureSpace(bytes.length, minRam)
     this.player.clear()
     bytes.forEach((b, i) => this.machine.poke(0xe000 + i, b))
     this.notify()
