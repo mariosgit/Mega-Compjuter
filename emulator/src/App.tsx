@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Emulator } from './emu/runner'
-import { CODE_CLR, CODE_DOWN, CODE_ENTER, CODE_LEFT } from './emu/keyboard'
+import type { SpecialKey } from './emu/keyboard'
+import { isSystemId, SYSTEMS, SYSTEM_IDS, type SystemId } from './emu/systems'
 import { Screen } from './components/Screen'
 import { Keyboard } from './components/Keyboard'
 import { ProgramPanel } from './components/ProgramPanel'
@@ -11,9 +12,37 @@ import { DocViewer } from './components/DocViewer'
 import { useEmuRefresh } from './hooks'
 import { DOCS, DOCS_LOCAL, docUrl, type Doc } from './docs'
 
+/** System from the URL hash (#2k, #es23, #es40), so links and reloads keep it. */
+function systemFromHash(): SystemId {
+  const h = location.hash.slice(1)
+  return isSystemId(h) ? h : '2k'
+}
+
+const PC_SPECIAL: Record<string, SpecialKey> = {
+  Backspace: 'backspace', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+  Home: 'home', Delete: 'del', Insert: 'ins',
+}
+
 export default function App() {
-  const [emu] = useState(() => new Emulator(2048))
+  const [emu, setEmu] = useState(() => new Emulator(undefined, SYSTEMS[systemFromHash()]))
   const [doc, setDoc] = useState<Doc | null>(null)
+  const sys = emu.profile
+
+  // switching the system = a different computer: new machine, power on
+  const switchTo = (id: SystemId) => {
+    if (id === emu.profile.id) return
+    emu.beeper.resume()
+    setEmu(new Emulator(undefined, SYSTEMS[id]))
+    if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id)
+  }
+  useEffect(() => {
+    const onHash = () => {
+      const id = systemFromHash()
+      setEmu((old) => (old.profile.id === id ? old : new Emulator(undefined, SYSTEMS[id])))
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   // emulation loop, paced by the display
   useEffect(() => {
@@ -37,16 +66,9 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const k = emu.keys
       let taps = null
-      switch (e.key) {
-        case 'Enter': taps = k.tapsForCode(CODE_ENTER, e.shiftKey); break // SHIFT+ENTER = OFF
-        case 'Backspace': taps = k.tapsForCode(CODE_CLR); break
-        case 'ArrowLeft': taps = k.tapsForCode(CODE_LEFT); break
-        case 'ArrowRight': taps = k.tapsForCode(CODE_LEFT, true); break
-        case 'ArrowDown': taps = k.tapsForCode(CODE_DOWN); break
-        case 'ArrowUp': taps = k.tapsForCode(CODE_DOWN, true); break
-        default:
-          if (e.key.length === 1) taps = k.tapsForChar(e.key)
-      }
+      if (e.key === 'Enter') taps = k.special(e.shiftKey && sys.id === '2k' ? 'off' : 'enter') // 2K: SHIFT+ENTER = OFF
+      else if (PC_SPECIAL[e.key]) taps = k.special(PC_SPECIAL[e.key])
+      else if (e.key.length === 1) taps = k.tapsForChar(e.key)
       if (taps && taps.length) {
         e.preventDefault()
         emu.beeper.resume()
@@ -55,7 +77,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [emu])
+  }, [emu, sys])
 
   return (
     <div className="page">
@@ -64,17 +86,17 @@ export default function App() {
           <h1>
             JU<span className="plus">+</span>TE Tiny
           </h1>
-          <p className="sub">
-            The 1987 Jugend+Technik build-it-yourself computer: UB 8830 D, 2 KByte OS, TINY-MP-BASIC.
-          </p>
+          <p className="sub">{sys.tagline}</p>
+          <SystemSwitch current={sys.id} onSwitch={switchTo} />
         </div>
         <StatusBar emu={emu} />
       </header>
 
-      <main className="layout">
+      <main className="layout" key={sys.id}>
         <div className="console">
           <Screen emu={emu} />
           <Keyboard emu={emu} />
+          {sys.editor === 'keyword' ? (
           <div className="legend" aria-label="How the editor works">
             <p>
               <b className="cur-k">K</b> after the cursor: commands. <kbd>CLR</kbd> NEW · <kbd>−</kbd> LIST ·{' '}
@@ -91,6 +113,9 @@ export default function App() {
               <kbd>Shift</kbd>+<kbd>Enter</kbd> = OFF. Symbols like <kbd>"</kbd> and <kbd>;</kbd> are sent as SHIFT + key.
             </p>
           </div>
+          ) : (
+            <LettersLegend id={sys.id} />
+          )}
         </div>
 
         <aside className="side">
@@ -101,6 +126,7 @@ export default function App() {
       </main>
 
       <DebugPanel emu={emu} />
+      <SystemsTable current={sys.id} onSwitch={switchTo} />
       <Originals onOpen={setDoc} />
       <FurtherReading />
       <DocViewer doc={doc} onClose={() => setDoc(null)} />
@@ -108,6 +134,7 @@ export default function App() {
       <footer className="credits">
         <p>
           Hardware and 2K system: Dr. Helmut Hoyer, <i>JU+TE Computer selbst gebaut</i>, Jugend+Technik 7/1987 – 2/1988.
+          ES 2.3 and ES 4.0: Harun Scheutzow (SWB), 1989/1990; ROM images and the 6K machine model via JTCEMU.
           TINY-MP-BASIC: VEB Mikroelektronik Erfurt (UB 8830 D mask ROM, image via JTCEMU by Jens Müller).
           Z8 core modelled on the Zilog datasheet and MAME&apos;s z8 emulation.
         </p>
@@ -128,6 +155,58 @@ const READING: { title: string; href: string; what: string }[] = [
   { title: 'A Z80 board with very few parts', href: 'https://hackaday.com/2020/07/17/a-z80-board-with-very-few-parts/', what: 'Hackaday: a real CPU driven by an Arduino' },
   { title: 'Mega-Compjuter', href: 'https://github.com/mariosgit/Mega-Compjuter', what: 'This project: an Arduino Mega shield for the UB 8830/8833, and this emulator' },
 ]
+
+const COMPARE: [string, string, string, string][] = [
+  ['Operating system', '2K system, Dr. H. Hoyer, J+T 7/1987 – 2/1988', 'ES 2.3, H. Scheutzow, 1989', 'ES 4.0, H. Scheutzow, J+T 6/1990'],
+  ['EPROM', '2 KByte (2716), 0800–0FFF', '4 KByte (2732), 0800–17FF', '6 KByte (2764), 0800–1FFF'],
+  ['RAM', '1 KByte and up, at E000', '8 KByte at E000', '8 KByte at E000, up to 32 KByte at 8000'],
+  ['Picture', '64 × 64, 13 × 8 characters', '128 × 128, 16 × 16 characters', '320 × 192 in 16 colours, 40 × 24 characters'],
+  ['Made by', 'the CPU (video IRQ), memory FE00', 'the CPU (video IRQ, 3.2 MHz pixel clock), memory F800', 'a separate video board: 4 planes at 4000, select register at 6000'],
+  ['Editor', 'line editor, one key per keyword', 'full-screen editor, keyword letters, MON', 'full-screen editor, keyword letters, MON'],
+  ['Keyboard', '4 rows, SHIFT as prefix key', '62 keys, real SHIFT and CTRL', 'own layout, SHT1–SHT3, lower case, F1–F8'],
+  ['Cassette', 'on/off-keyed 5 kHz tone', 'FSK 2/4 kHz, 128-byte blocks', 'as ES 2.3, twice as fast, picture stays on'],
+  ['Graphics in ROM', 'none (CALL %8DD clears)', 'PLOT, DRAW, PTEST at 17F4–17FD', 'PLOT, DRAW, PTEST, players, RND'],
+]
+
+function SystemsTable({ current, onSwitch }: { current: SystemId; onSwitch: (id: SystemId) => void }) {
+  return (
+    <section className="reading systems" aria-labelledby="sys-h">
+      <h2 id="sys-h">The systems</h2>
+      <p className="hint">
+        All three run TINY-MP-BASIC from the UB 8830's mask ROM; only the OS EPROM from 0800h and the hardware around
+        it change. Switch at the top, or here.
+      </p>
+      <div className="table-wrap">
+        <table className="compare">
+          <thead>
+            <tr>
+              <th scope="col" />
+              {SYSTEM_IDS.map((id) => (
+                <th scope="col" key={id} className={id === current ? 'current' : ''}>
+                  <button type="button" className="doc-link" onClick={() => onSwitch(id)} aria-pressed={id === current}>
+                    {SWITCH_LABELS[id]}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARE.map(([what, ...cells]) => (
+              <tr key={what}>
+                <th scope="row">{what}</th>
+                {cells.map((c, i) => (
+                  <td key={i} className={SYSTEM_IDS[i] === current ? 'current' : ''}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
 
 function Originals({ onOpen }: { onOpen: (d: Doc) => void }) {
   return (
@@ -175,6 +254,64 @@ function FurtherReading() {
         ))}
       </ul>
     </nav>
+  )
+}
+
+const SWITCH_LABELS: Record<SystemId, string> = { '2k': '2K · 1987', es23: 'ES 2.3 · 1989', es40: 'ES 4.0 colour · 1990' }
+
+function SystemSwitch({ current, onSwitch }: { current: SystemId; onSwitch: (id: SystemId) => void }) {
+  return (
+    <div className="system-switch segmented" role="radiogroup" aria-label="Operating system">
+      {SYSTEM_IDS.map((id) => (
+        <button
+          type="button"
+          key={id}
+          role="radio"
+          aria-checked={current === id}
+          className={current === id ? 'on' : ''}
+          title={SYSTEMS[id].tagline}
+          onClick={() => onSwitch(id)}
+        >
+          {SWITCH_LABELS[id]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** How the full-screen editor of ES 2.3 / ES 4.0 works (manuals: EDI, FSE). */
+function LettersLegend({ id }: { id: SystemId }) {
+  const num = id === 'es23' ? '00010' : '10'
+  return (
+    <div className="legend" aria-label="How the editor works">
+      <p>
+        Full-screen editor: move the cursor anywhere, <kbd>RET</kbd> takes the line it is on. EDI commands, each
+        closed with <kbd>RET</kbd>: <kbd>E</kbd> LIST (one line at a time: <kbd>Space</kbd> next line, any other
+        key stops; <code>E{num === '10' ? '120' : '00120'}</code> starts at line 120) · <kbd>N</kbd> NEW · <kbd>R</kbd> RUN ·{' '}
+        <kbd>C</kbd> CONT · <kbd>S</kbd> SAVE · <kbd>L</kbd> LOAD from tape · <kbd>?X</kbd> show variable X ·{' '}
+        <kbd>M</kbd> machine monitor (<kbd>Q</kbd> back).
+      </p>
+      <p>
+        Careful: <kbd>L</kbd> (and so <code>LIST</code>) does not list, it loads from tape and waits for one. Press
+        Play on a tape, or <kbd>RESET</kbd>: the program stays in RAM.
+      </p>
+      <p>
+        BASIC keywords are single letters: <code>{num}P"HALLO"</code> is <code>10 PRINT "HALLO"</code>. P PRINT ·
+        L LET · G GOTO · S GOSUB · R RETURN · F…;… IF…THEN · I INPUT · O PROC · C CALL · E END · W WAIT · M REM.
+        {id === 'es23' ? ' Line numbers have five digits.' : ''} An <code>INPUT</code> number must start at the
+        left edge of the line.
+      </p>
+      <p>
+        Graphics in ROM, coordinates in X, Y from the top left: <code>C%17FD</code> PLOT · <code>C%17F7</code> DRAW
+        from V,W to X,Y · <code>C%17FA</code> PTEST.{' '}
+        {id === 'es23' ? 'Z bit 0: 0 = white, 1 = black (128 × 128).' : 'Colour 0–15 in Z (320 × 192).'}{' '}
+        <code>OPTC[12]</code> clears the screen.
+      </p>
+      <p className="pc">
+        Your PC keyboard types too: letters, digits, symbols, <kbd>Enter</kbd> = RET, <kbd>Backspace</kbd> = DBS,
+        arrows, <kbd>Home</kbd>, <kbd>Delete</kbd>, <kbd>Insert</kbd>.
+      </p>
+    </div>
   )
 }
 

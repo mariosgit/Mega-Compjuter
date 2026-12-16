@@ -20,21 +20,38 @@ export function TapePanel({ emu }: { emu: Emulator }) {
   }, [emu, setTapes])
 
   const deck = emu.deck
+  // the 2K tone and the ES 2.3/4.0 FSK format are not interchangeable
+  const mine = tapes.filter((t) => (t.system ?? '2k') === emu.profile.id)
   const status = deck.isPlaying
     ? `Playing… ${Math.round(deck.progress * 100)} %`
     : deck.isRecording
       ? 'Recording…'
       : 'Stopped'
 
+  /** What is on the tape: noted at SAVE time from the program in RAM. */
+  const contents = (t: Tape) => {
+    if (t.program === undefined) return 'Contents unknown (recorded before tapes noted them)'
+    if (t.program === '') return 'Empty: no program was in memory at SAVE'
+    const lines = t.program.split('\n')
+    return `${lines.length} line${lines.length === 1 ? '' : 's'}: ${lines[0]}`
+  }
   const seconds = (t: Tape) => Math.round(t.segments.reduce((a, b) => a + b, 0) / CPU_HZ)
 
   return (
     <section className="panel" aria-labelledby="tape-h">
       <h2 id="tape-h">Cassette</h2>
-      <p className="hint">
-        <kbd>SHIFT</kbd> <kbd>P</kbd> = SAVE records a tape here (5 s leader, picture off meanwhile).
-        To load: <kbd>SHIFT</kbd> <kbd>O</kbd> = LOAD, then press Play.
-      </p>
+      {emu.profile.id === '2k' ? (
+        <p className="hint">
+          <kbd>SHIFT</kbd> <kbd>P</kbd> = SAVE records a tape here (5 s leader, picture off meanwhile).
+          To load: <kbd>SHIFT</kbd> <kbd>O</kbd> = LOAD, then press Play.
+        </p>
+      ) : (
+        <p className="hint">
+          <kbd>S</kbd> <kbd>RET</kbd> = SAVE records a tape here (5 s leader, then blocks of 128 bytes, 2/4 kHz FSK).
+          To load: <kbd>L</kbd> <kbd>RET</kbd>, then press Play (it waits for the tape; RESET cancels). Only tapes of
+          this system are listed.
+        </p>
+      )}
       <div className="tape-status">
         <span className={`dot ${deck.isPlaying ? 'dot-play' : deck.isRecording ? 'dot-rec' : ''}`} aria-hidden="true" />
         {status}
@@ -44,11 +61,11 @@ export function TapePanel({ emu }: { emu: Emulator }) {
           </button>
         )}
       </div>
-      {tapes.length === 0 ? (
+      {mine.length === 0 ? (
         <p className="empty">No tapes yet. Type a program, then SAVE it.</p>
       ) : (
         <ul className="tapes">
-          {tapes.map((t) => (
+          {mine.map((t) => (
             <li key={t.id}>
               <input
                 id={`tape-${t.id}`}
@@ -69,6 +86,9 @@ export function TapePanel({ emu }: { emu: Emulator }) {
               >
                 ✕
               </button>
+              <span className={`tape-what${t.program ? '' : ' tape-what-none'}`} title={t.program || undefined}>
+                {contents(t)}
+              </span>
             </li>
           ))}
         </ul>

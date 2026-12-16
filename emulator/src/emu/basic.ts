@@ -146,6 +146,21 @@ export function listingToKeys(listing: string): { strokes: Stroke[]; errors: str
 }
 
 /**
+ * ES 2.3 / ES 4.0: the full-screen editor takes a BASIC line as plain text in the form it
+ * has in RAM: keyword letter, then the rest, ';' between statements and for THEN, e.g.
+ *   10 IF A>4 THEN PRINT "GROSS"  ->  10FA>4;P"GROSS"   (ES 2.3: 00010FA>4;P"GROSS")
+ * `digits` pads the line number (ES 2.3 wants five digits).
+ */
+export function listingToLetters(listing: string, digits = 0): { lines: string[]; errors: string[] } {
+  const { lines, errors } = parseListing(listing)
+  const out = lines.map((l) => {
+    const num = digits ? String(l.num).padStart(digits, '0') : String(l.num)
+    return num + l.stmts.map((st) => st.key + charsOf(st.text).join('')).join(';')
+  })
+  return { lines: out, errors }
+}
+
+/**
  * Convert a listing straight into the program format in RAM (what LOAD from tape
  * produces): lines sorted by number, terminated by 00h.
  */

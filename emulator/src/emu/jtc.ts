@@ -16,15 +16,24 @@
  * the picture off, e.g. during cassette I/O).
  *
  * P3: P36 = sound / cassette out, P37 = sync, P30 = cassette in, P32 tied low.
+ *
+ * The later operating systems (see systems.ts) change this map: ES 2.3 has a 4 KByte EPROM
+ * up to 17FFh and its picture at F800h; the 6K system (ES 4.0) has a 6 KByte EPROM up to
+ * 1FFFh, the colour video board at 4000h/6000h (video6k.ts) and the keyboard at 7000h.
  */
 import type { Z8Host } from './z8core'
 import { ACC_OPCODE } from './z8defs'
 import { CPU_HZ, UB8830 } from './ub8830'
-import { OS2K_ROM } from './roms/os2k'
+import { SYSTEMS, type RamSize, type SystemProfile } from './systems'
+import { PALETTE_6K, Video6K } from './video6k'
 
+export { RAM_SIZES, type RamSize } from './systems'
+
+/** 2K system picture (the other systems take theirs from the profile). */
 export const SCREEN_W = 64
 export const SCREEN_H = 64
 export const VRAM_BASE = 0xfe00
+/** IRQ entry of the picture routine (2K and ES 2.3). */
 export const VIDEO_IRQ_ENTRY = 0x080c
 
 /** One external bus cycle, as an Arduino on the real bus would see it. */
@@ -38,12 +47,14 @@ export interface BusCycle {
   data: number
 }
 
-export const RAM_SIZES = [1024, 2048, 8192, 32768] as const
-export type RamSize = (typeof RAM_SIZES)[number]
-
 export class JuTe implements Z8Host {
   readonly cpu: UB8830
-  readonly os = OS2K_ROM
+  readonly profile: SystemProfile
+  readonly os: Uint8Array
+  /** End of the OS EPROM (exclusive). */
+  private readonly osEnd: number
+  /** The 6K colour video board (ES 4.0 only). */
+  readonly video6k: Video6K | null
 
   ramSize: RamSize
   private ram: Uint8Array
@@ -71,7 +82,12 @@ export class JuTe implements Z8Host {
   traceLimit = 2000
   private traceN = 0
 
-  constructor(ramSize: RamSize = 2048) {
+  constructor(ramSize?: RamSize, profile: SystemProfile = SYSTEMS['2k']) {
+    this.profile = profile
+    this.os = profile.os
+    this.osEnd = 0x800 + profile.os.length
+    this.video6k = profile.video === 'color' ? new Video6K() : null
+    ramSize ??= profile.defaultRam
     this.ramSize = ramSize
     this.ram = new Uint8Array(ramSize)
     this.setRamSize(ramSize)
@@ -93,6 +109,7 @@ export class JuTe implements Z8Host {
 
   powerOn(): void {
     this.ram.fill(0)
+    this.video6k?.clear()
     this.keyCols.fill(0)
     this.lastVideoIrq = -Infinity
     this.speakerEdges.length = 0
@@ -122,8 +139,9 @@ export class JuTe implements Z8Host {
   peek(addr: number): number {
     addr &= 0xffff
     if (addr < 0x800) return this.cpu.rom[addr]
-    if (addr < 0x1000) return this.os[addr - 0x800]
-    if (addr >= 0x6000 && addr < 0x8000) return (this.keyCols[addr & 0x0f] << 4) | 0x0f
+    if (addr < this.osEnd) return this.os[addr - 0x800]
+    if (addr >= this.profile.keyboardBase && addr < 0x8000) return (this.keyCols[addr & 0x0f] << 4) | 0x0f
+    if (this.video6k && addr >= 0x4000 && addr < 0x6000) return this.video6k.read(addr - 0x4000)
     const i = this.ramIndex(addr)
     return i >= 0 ? this.ram[i] : 0xff
   }
@@ -131,6 +149,18 @@ export class JuTe implements Z8Host {
   poke(addr: number, v: number): void {
     const i = this.ramIndex(addr & 0xffff)
     if (i >= 0) this.ram[i] = v & 0xff
+  }
+
+  /** CPU write: RAM, or the 6K video board's planes and plane select register. */
+  private write(addr: number, v: number): void {
+    const vb = this.video6k
+    if (vb && addr >= 0x4000 && addr < 0x6400) {
+      if (addr < 0x6000) vb.write(addr - 0x4000, v)
+      else vb.select(addr)
+      return
+    }
+    const i = this.ramIndex(addr)
+    if (i >= 0) this.ram[i] = v
   }
 
   memRead(addr: number, kind: number): number {
@@ -141,8 +171,7 @@ export class JuTe implements Z8Host {
   }
 
   memWrite(addr: number, v: number, kind: number): void {
-    const i = this.ramIndex(addr)
-    if (i >= 0) this.ram[i] = v
+    this.write(addr, v)
     if (this.trace && this.traceN < this.traceLimit) this.record(true, kind, addr, v)
   }
 
@@ -162,6 +191,17 @@ export class JuTe implements Z8Host {
 
   portWrite(port: number, value: number): void {
     if (port !== 3) return
+    if (this.profile.tape === 'phase') {
+      // ES 2.3/4.0: P36 is the cassette signal itself (FSK) and also beeps (JTCEMU: value & 40h)
+      const level = (value & 0x40) !== 0
+      if (level !== this.tapeOut) {
+        this.tapeOut = level
+        this.tapeOutEdges.push(this.cpu.totalCycles)
+        this.speaker = level
+        this.speakerEdges.push(this.cpu.totalCycles)
+      }
+      return
+    }
     // 2K OS: P36/P37 = 0/1 drive the speaker (JTCEMU: phase = value&C0 != 40)
     const level = (value & 0xc0) !== 0x40
     if (level !== this.speaker) {
@@ -177,24 +217,61 @@ export class JuTe implements Z8Host {
 
   // ---- video -----------------------------------------------------------------
 
-  /** True while the OS's picture routine runs (otherwise the TV shows black). */
+  get width(): number {
+    return this.profile.width
+  }
+
+  get height(): number {
+    return this.profile.height
+  }
+
+  /**
+   * True while the OS's picture routine runs (otherwise the TV shows black). The 6K video
+   * board makes the picture on its own, so there it is always on.
+   */
   get screenOn(): boolean {
+    if (this.video6k) return true
     return this.cpu.totalCycles - this.lastVideoIrq < CPU_HZ / 10
   }
 
-  /** Pixel (x,y) lit? Bits are MSB first, a 0 bit is a bright pixel. */
+  /**
+   * Pixel (x,y) lit? Mono systems: bits are MSB first, a 0 bit is a bright pixel.
+   * 6K: any colour plane on.
+   */
   pixel(x: number, y: number): boolean {
-    const b = this.peek(VRAM_BASE + y * 8 + (x >> 3))
+    if (this.video6k) return this.video6k.colorBits(x, y) !== 0
+    const b = this.peek(this.profile.vramBase + y * (this.profile.width >> 3) + (x >> 3))
     return (b & (0x80 >> (x & 7))) === 0
+  }
+
+  /** RGB of pixel (x,y); null for mono systems (the screen draws them in phosphor colour). */
+  rgb(x: number, y: number): [number, number, number] | null {
+    return this.video6k ? PALETTE_6K[this.video6k.colorBits(x, y)] : null
   }
 
   /** Screen as text (# = lit), handy for tests and debugging. */
   screenAscii(): string {
     const lines: string[] = []
-    for (let y = 0; y < SCREEN_H; y++) {
+    for (let y = 0; y < this.height; y++) {
       let s = ''
-      for (let x = 0; x < SCREEN_W; x++) s += this.pixel(x, y) ? '#' : '.'
+      for (let x = 0; x < this.width; x++) s += this.pixel(x, y) ? '#' : '.'
       lines.push(s)
+    }
+    return lines.join('\n')
+  }
+
+  /** The OS's ASCII copy of the text screen (ES 2.3/4.0), lines with trailing blanks removed. */
+  screenText(): string | null {
+    const t = this.profile.textMem
+    if (!t) return null
+    const lines: string[] = []
+    for (let r = 0; r < t.rows; r++) {
+      let s = ''
+      for (let c = 0; c < t.cols; c++) {
+        const b = this.peek(t.addr + r * t.stride + c)
+        s += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : ' '
+      }
+      lines.push(s.trimEnd())
     }
     return lines.join('\n')
   }

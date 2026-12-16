@@ -1,53 +1,64 @@
 import { useEffect, useRef } from 'react'
 import type { Emulator } from '../emu/runner'
-import { SCREEN_H, SCREEN_W, VRAM_BASE } from '../emu/jtc'
 
 /**
- * The TV picture: 64 x 64 pixels from FE00h-FFFFh. The real image is 13 characters
- * of 5 pixels by 8 text lines; a B/W TV shows it as bluish white on dark grey.
+ * The TV picture. Mono systems (2K: 64 x 64 at FE00h, ES 2.3: 128 x 128 at F800h) glow in
+ * bluish white on a B/W TV; the 6K system (ES 4.0) shows its four colour planes, 320 x 192.
  */
 export function Screen({ emu }: { emu: Emulator }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const m = emu.machine
+  const { width: W, height: H, id } = { width: m.width, height: m.height, id: emu.profile.id }
 
   useEffect(() => {
     const c = canvas.current
     if (!c) return
     const ctx = c.getContext('2d')
     if (!ctx) return
-    const img = ctx.createImageData(SCREEN_W, SCREEN_H)
-    const style = getComputedStyle(c)
-    const on = parse(style.getPropertyValue('--phosphor')) ?? [226, 234, 255]
+    const img = ctx.createImageData(W, H)
+    const on = parse(getComputedStyle(c).getPropertyValue('--phosphor')) ?? [226, 234, 255]
+    const vbytes = (W * H) >> 3
+    const base = emu.profile.vramBase
     let lastSig = ''
 
     const draw = () => {
       const m = emu.machine
       const lit = m.screenOn
-      // cheap change detection: skip redraw if VRAM and power state are unchanged
+      // cheap change detection: skip the redraw if the picture memory and power state are unchanged
       let sig = lit ? '1' : '0'
-      if (lit) for (let a = 0; a < 512; a += 1) sig += String.fromCharCode(m.peek(VRAM_BASE + a))
+      if (m.video6k) sig += m.video6k.version
+      else if (lit) for (let a = 0; a < vbytes; a++) sig += String.fromCharCode(m.peek(base + a))
       if (sig === lastSig) return
       lastSig = sig
       const d = img.data
-      for (let y = 0; y < SCREEN_H; y++) {
-        for (let x = 0; x < SCREEN_W; x++) {
-          // unlit pixels stay transparent so only the phosphor glows
-          const i = (y * SCREEN_W + x) * 4
-          d[i] = on[0]
-          d[i + 1] = on[1]
-          d[i + 2] = on[2]
-          d[i + 3] = lit && m.pixel(x, y) ? 255 : 0
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4
+          const rgb = m.rgb(x, y)
+          if (rgb) {
+            d[i] = rgb[0]
+            d[i + 1] = rgb[1]
+            d[i + 2] = rgb[2]
+            d[i + 3] = 255
+          } else {
+            // unlit pixels stay transparent so only the phosphor glows
+            d[i] = on[0]
+            d[i + 1] = on[1]
+            d[i + 2] = on[2]
+            d[i + 3] = lit && m.pixel(x, y) ? 255 : 0
+          }
         }
       }
       ctx.putImageData(img, 0, 0)
     }
     draw()
     return emu.subscribe(draw)
-  }, [emu])
+  }, [emu, W, H])
 
   return (
-    <div className="tv" aria-label="TV picture of the JU+TE computer">
+    <div className="tv" aria-label={`TV picture of the JU+TE computer, ${W} × ${H} pixels`}>
       <div className="tv-glass">
-        <canvas ref={canvas} width={SCREEN_W} height={SCREEN_H} className="tv-canvas" />
+        <canvas ref={canvas} width={W} height={H} className={`tv-canvas tv-${id}`} />
       </div>
     </div>
   )

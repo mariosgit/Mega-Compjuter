@@ -1,5 +1,5 @@
 import type { Emulator, Speed } from '../emu/runner'
-import { RAM_SIZES, type RamSize } from '../emu/jtc'
+import type { RamSize } from '../emu/systems'
 import { useEmuRefresh } from '../hooks'
 
 const SPEEDS: { v: Speed; label: string }[] = [
@@ -51,9 +51,9 @@ export function MachinePanel({ emu }: { emu: Emulator }) {
       <div className="field">
         <label className="field-label" htmlFor="ram">RAM</label>
         <select id="ram" value={m.ramSize} onChange={(e) => emu.setRamSize(Number(e.target.value) as RamSize)}>
-          {RAM_SIZES.map((s) => (
+          {emu.profile.ramSizes.map((s) => (
             <option key={s} value={s}>
-              {s / 1024} KByte {s === 1024 ? '(minimum, 2× U214)' : s <= 8192 ? 'at E000h' : 'at 8000h'}
+              {s / 1024} KByte {s === 1024 ? '(minimum, 2× U214)' : `at ${(0x10000 - Math.max(s, 8192)).toString(16).toUpperCase()}h`}
             </option>
           ))}
         </select>
@@ -77,7 +77,8 @@ export function MachinePanel({ emu }: { emu: Emulator }) {
 
       <dl className="facts">
         <div><dt>CPU</dt><dd>UB 8830 D, 8 MHz crystal</dd></div>
-        <div><dt>Picture</dt><dd>{m.screenOn ? 'on' : 'off (OS busy)'}</dd></div>
+        <div><dt>OS</dt><dd>{emu.profile.name}, {emu.profile.author} {emu.profile.year} ({m.os.length / 1024} KByte EPROM)</dd></div>
+        <div><dt>Picture</dt><dd>{m.width} × {m.height}{m.video6k ? ', 16 colours' : ''}, {m.screenOn ? 'on' : 'off (OS busy)'}</dd></div>
         <div><dt>Run time</dt><dd>{(m.cpu.totalCycles / 4e6).toFixed(1)} s</dd></div>
       </dl>
     </section>

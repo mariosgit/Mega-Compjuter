@@ -3,6 +3,8 @@
 //   ../src/rom.cpp     -> src/emu/roms/os2k.ts    (2K OS "Editor", 0x0800-0x0FFF; the
 //                                                  firmware project's copy is the single source)
 //   roms/ub8830.bin    -> src/emu/roms/ub8830.ts  (UB8830 D internal ROM, TINY-MP-BASIC, 0x0000-0x07FF)
+//   roms/es23_0800.bin -> src/emu/roms/es23.ts    (ES 2.3, 0x0800-0x17FF)
+//   roms/es40_0800.bin -> src/emu/roms/es40.ts    (ES 4.0, 0x0800-0x1FFF)
 //
 // Embedding the bytes as TS keeps the build a single self-contained file (no fetch at runtime).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -13,8 +15,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(root, 'src/emu/roms')
 mkdirSync(outDir, { recursive: true })
 
-function toModule(name, bytes, comment) {
-  if (bytes.length !== 2048) throw new Error(`${name}: expected 2048 bytes, got ${bytes.length}`)
+function toModule(name, bytes, comment, size = 2048) {
+  if (bytes.length !== size) throw new Error(`${name}: expected ${size} bytes, got ${bytes.length}`)
   const lines = []
   for (let i = 0; i < bytes.length; i += 16) {
     lines.push('  ' + Array.from(bytes.subarray(i, i + 16), (b) => '0x' + b.toString(16).padStart(2, '0')).join(','))
@@ -38,4 +40,10 @@ writeFileSync(
   toModule('UB8830_ROM', ub, 'UB8830 D mask ROM 0x0000-0x07FF: TINY-MP-BASIC (VEB Mikroelektronik Erfurt). See roms/SOURCE.md'),
 )
 
-console.log(`ROMs generated: os2k ${os.length} B, ub8830 ${ub.length} B`)
+// --- later operating systems by H. Scheutzow (from JTCEMU) ---
+const es23 = new Uint8Array(readFileSync(join(root, 'roms/es23_0800.bin')))
+writeFileSync(join(outDir, 'es23.ts'), toModule('ES23_ROM', es23, 'ES 2.3 (H. Scheutzow 1989) for 0x0800-0x17FF. See roms/SOURCE.md', 4096))
+const es40 = new Uint8Array(readFileSync(join(root, 'roms/es40_0800.bin')))
+writeFileSync(join(outDir, 'es40.ts'), toModule('ES40_ROM', es40, 'ES 4.0 (H. Scheutzow 1990) for 0x0800-0x1FFF. See roms/SOURCE.md', 6144))
+
+console.log(`ROMs generated: os2k ${os.length} B, ub8830 ${ub.length} B, es23 ${es23.length} B, es40 ${es40.length} B`)

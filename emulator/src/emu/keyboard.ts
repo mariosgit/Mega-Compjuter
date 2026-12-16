@@ -9,6 +9,7 @@
  * key, so a shifted character is typed as two taps.
  */
 import type { JuTe } from './jtc'
+import type { SystemProfile } from './systems'
 import { CPU_HZ } from './ub8830'
 
 export interface KeyPos {
@@ -119,7 +120,19 @@ const SHIFT_LAYER: Record<string, string> = {
   '@': 'P', ';': '+', '_': 'O',
 }
 
-export class KeyMapper {
+/** Keys of the PC keyboard that have no character. */
+export type SpecialKey = 'enter' | 'off' | 'backspace' | 'left' | 'right' | 'up' | 'down' | 'home' | 'cls' | 'del' | 'ins'
+
+/** What every system's key mapper offers (runner, App, Keyboard). */
+export interface Keys {
+  /** Code -> matrix position of the unmodified key (base level). */
+  readonly table: Map<number, KeyPos>
+  tapsForCode(code: number, shifted?: boolean): Tap[]
+  tapsForChar(ch: string): Tap[]
+  special(key: SpecialKey): Tap[]
+}
+
+export class KeyMapper implements Keys {
   readonly table: Map<number, KeyPos>
   readonly shift: KeyPos
 
@@ -149,4 +162,120 @@ export class KeyMapper {
     if (base) return this.tapsForCode(base.charCodeAt(0), true)
     return []
   }
+
+  special(key: SpecialKey): Tap[] {
+    switch (key) {
+      case 'enter': return this.tapsForChar('\n')
+      case 'off': return this.tapsForCode(CODE_ENTER, true)
+      case 'backspace': return this.tapsForCode(CODE_CLR)
+      case 'left': return this.tapsForCode(CODE_LEFT)
+      case 'right': return this.tapsForCode(CODE_LEFT, true)
+      case 'down': return this.tapsForCode(CODE_DOWN)
+      case 'up': return this.tapsForCode(CODE_DOWN, true)
+      default: return []
+    }
+  }
+}
+
+/**
+ * ES 2.3 and ES 4.0: the key tables in the EPROM have one level per shift key, and the shift
+ * key is held together with the character key (the keyboard has decoupling diodes for that).
+ *
+ * ES 2.3: 0F00h normal, 0F40h SHIFT; 4 rows x 16 columns, bottom keyboard row first, so the
+ *   table row is the matrix row. SHIFT is column 0 / row 0, CONTROL column 0 / row 1.
+ * ES 4.0: rows at 1B22h (4 here), levels of 64 bytes from 1D00h, top row first (matrix row =
+ *   rows - 1 - table row). The shift keys SHT1..SHT5 are codes C1h..C5h in the base level, level n
+ *   is selected by SHTn. Letters are lower case in the base level; the OS starts with caps
+ *   active, so the plain key gives the capital letter.
+ */
+export class LevelKeyMapper implements Keys {
+  readonly table = new Map<number, KeyPos>()
+  /** Code -> key and the modifier keys held with it; first (least shifted) level wins. */
+  private readonly codes = new Map<number, { pos: KeyPos; mods: KeyPos[] }>()
+  /** Modifier keys by name, for the on-screen keyboard. */
+  readonly modifiers = new Map<string, KeyPos>()
+  /** Codes per level, [level][tableRow][col], for drawing the keyboard. */
+  readonly levels: number[][][] = []
+  readonly rows: number
+  private readonly capsLock: boolean
+
+  constructor(peek: (a: number) => number, readonly kind: 'es23' | 'es40') {
+    const levelAddrs: number[] = []
+    const levelMods: KeyPos[][] = []
+    if (kind === 'es23') {
+      this.rows = 4
+      const shift = { col: 0, row: 0 }
+      this.modifiers.set('SHIFT', shift).set('CTRL', { col: 0, row: 1 })
+      levelAddrs.push(0x0f00, 0x0f40)
+      levelMods.push([], [shift])
+      this.capsLock = false
+    } else {
+      this.rows = peek(0x1b22) || 4
+      levelAddrs.push(0x1d00)
+      levelMods.push([])
+      for (let n = 1; n <= 5; n++) {
+        const pos = this.findInLevel(peek, 0x1d00, 0xc0 + n)
+        if (!pos) break
+        this.modifiers.set(`SHT${n}`, pos)
+        levelAddrs.push(0x1d00 + n * 0x40)
+        levelMods.push([pos])
+      }
+      this.capsLock = true
+    }
+    levelAddrs.forEach((addr, level) => {
+      const grid: number[][] = []
+      for (let t = 0; t < this.rows; t++) {
+        const line: number[] = []
+        for (let col = 0; col < 16; col++) {
+          const code = peek(addr + t * 16 + col)
+          line.push(code)
+          if (code === 0xff || (code >= 0xc1 && code <= 0xc5)) continue
+          const pos = { col, row: this.matrixRow(t) }
+          if (!this.codes.has(code)) this.codes.set(code, { pos, mods: levelMods[level] })
+          if (level === 0 && !this.table.has(code)) this.table.set(code, pos)
+        }
+        grid.push(line)
+      }
+      this.levels.push(grid)
+    })
+  }
+
+  /** Matrix row (bit on D4-D7) of a table row. */
+  matrixRow(tableRow: number): number {
+    return this.kind === 'es23' ? tableRow : this.rows - 1 - tableRow
+  }
+
+  private findInLevel(peek: (a: number) => number, addr: number, code: number): KeyPos | null {
+    for (let t = 0; t < this.rows; t++) {
+      for (let col = 0; col < 16; col++) if (peek(addr + t * 16 + col) === code) return { col, row: this.matrixRow(t) }
+    }
+    return null
+  }
+
+  /** Taps for a key code (shifted is ignored: the code itself says which level it is on). */
+  tapsForCode(code: number): Tap[] {
+    const k = this.codes.get(code)
+    return k ? [{ keys: [...k.mods, k.pos] }] : []
+  }
+
+  tapsForChar(ch: string): Tap[] {
+    if (ch === '\n' || ch === '\r') return this.tapsForCode(0x0d).map((t) => ({ ...t, pause: ENTER_PAUSE }))
+    let code = ch.charCodeAt(0)
+    const isUpper = ch >= 'A' && ch <= 'Z'
+    const isLower = ch >= 'a' && ch <= 'z'
+    if (this.capsLock && (isUpper || isLower)) code ^= 0x20 // caps active: the plain key gives capitals
+    else if (!this.capsLock && isLower) code -= 0x20 // ES 2.3 has capitals only
+    return this.tapsForCode(code)
+  }
+
+  special(key: SpecialKey): Tap[] {
+    const code = { enter: 0x0d, off: -1, backspace: 0x08, left: 0x01, right: 0x02, up: 0x03, down: 0x04, home: 0x05, del: 0x07, ins: 0x09, cls: 0x0c }[key]
+    if (key === 'enter') return this.tapsForChar('\n')
+    return code >= 0 ? this.tapsForCode(code) : []
+  }
+}
+
+/** The key mapper for a system. */
+export function createKeys(profile: SystemProfile, peek: (a: number) => number): Keys {
+  return profile.keyboard === '2k' ? new KeyMapper(peek) : new LevelKeyMapper(peek, profile.keyboard)
 }

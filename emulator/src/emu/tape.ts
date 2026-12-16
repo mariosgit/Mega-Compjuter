@@ -10,6 +10,7 @@
  * Playback: P30 follows that envelope, evaluated at the exact cycle the CPU reads it.
  */
 import type { JuTe } from './jtc'
+import type { SystemId } from './systems'
 import { CPU_HZ } from './ub8830'
 
 /** Edges closer than this belong to the same tone burst (tone half period ~400). */
@@ -23,7 +24,22 @@ export interface Tape {
   created: number
   /** Alternating on/off durations in cycles, starting with "on". */
   segments: number[]
+  /** System that wrote it (missing on tapes from before: 2K). Formats are not interchangeable. */
+  system?: SystemId
+  /** The BASIC program in RAM when it was recorded ('' = none); missing on older tapes. */
+  program?: string
 }
+
+/**
+ * ES 2.3 / ES 4.0 (FSK: 5 kHz leader, one cycle of 2 kHz = 1, 4 kHz = 0): the tape holds the raw
+ * signal, as alternating durations of P36 high/low. A gap longer than this starts a new recording.
+ */
+const PHASE_BREAK = CPU_HZ / 4
+/** A phase recording shorter than this is a key beep, not a SAVE (the leader alone is 5 s). */
+const PHASE_MIN = CPU_HZ * 2
+/** Half-wave length of a "1" bit (one cycle of 2 kHz), with margin. */
+const PHASE_ONE_MIN = CPU_HZ / 4400
+const PHASE_ONE_MAX = CPU_HZ / 3600
 
 /**
  * Make a raw envelope tape-like: start at the leader (drops key clicks before it)
@@ -56,12 +72,21 @@ export class TapeDeck {
 
   private playing: { segments: number[]; start: number; idx: number; segEnd: number; on: boolean } | null = null
 
+  /** 'phase': ES 2.3/4.0 raw signal; 'envelope': 2K tone present/absent. */
+  readonly mode: 'envelope' | 'phase'
+  private phaseRec: { start: number; last: number; segments: number[] } | null = null
+
   constructor(private readonly machine: JuTe) {
     machine.tapeSource = (cycle) => this.levelAt(cycle)
+    this.mode = machine.profile.tape
   }
 
   /** True once a SAVE leader tone is being recorded (key clicks alone don't count). */
   get isRecording(): boolean {
+    if (this.mode === 'phase') {
+      const p = this.phaseRec
+      return !!p && p.last - p.start > CPU_HZ / 2
+    }
     const r = this.rec
     if (!r) return false
     const leader = CPU_HZ / 2
@@ -110,6 +135,9 @@ export class TapeDeck {
 
   /** Call regularly: turns new cassette-output edges into a recording. */
   update(): void {
+    // the tape runs on even when the OS no longer reads it (e.g. after LOAD is done)
+    if (this.playing) this.levelAt(this.machine.cpu.totalCycles)
+    if (this.mode === 'phase') return this.updatePhase()
     const m = this.machine
     const edges = m.tapeOutEdges
     for (; this.edgeIndex < edges.length; this.edgeIndex++) {
@@ -147,8 +175,52 @@ export class TapeDeck {
           name: 'Tape ' + new Date(created).toLocaleString(),
           created,
           segments,
+          system: m.profile.id,
         })
       }
     }
+  }
+
+  /** ES 2.3/4.0: every edge of P36 goes onto the tape; a recording ends after 1.5 s of silence. */
+  private updatePhase(): void {
+    const m = this.machine
+    const edges = m.tapeOutEdges
+    for (; this.edgeIndex < edges.length; this.edgeIndex++) {
+      const t = edges[this.edgeIndex]
+      const p = this.phaseRec
+      if (!p || t - p.last > PHASE_BREAK) {
+        this.finishPhase()
+        this.phaseRec = { start: t, last: t, segments: [] }
+        continue
+      }
+      p.segments.push(t - p.last)
+      p.last = t
+    }
+    if (this.edgeIndex > 100_000) {
+      edges.splice(0, this.edgeIndex)
+      this.edgeIndex = 0
+    }
+    const p = this.phaseRec
+    if (p && m.cpu.totalCycles - p.last > END_SILENCE) this.finishPhase()
+  }
+
+  private finishPhase(): void {
+    const p = this.phaseRec
+    this.phaseRec = null
+    if (!p || p.last - p.start < PHASE_MIN) return
+    // a SAVE always writes at least one block: "1" bits are half waves of ~1000 cycles (2 kHz).
+    // A long beep (same pin) has none of them and is not a tape.
+    if (p.segments.filter((d) => d > PHASE_ONE_MIN && d < PHASE_ONE_MAX).length < 16) return
+    // segments[i] = time from edge i to edge i+1; level after the first edge counts as "on"
+    // (the loader looks at edges only, so the polarity does not matter)
+    const segments = [...p.segments, Math.round(CPU_HZ / 1000)]
+    const created = Date.now()
+    this.onRecorded?.({
+      id: created.toString(36),
+      name: 'Tape ' + new Date(created).toLocaleString(),
+      created,
+      segments,
+      system: this.machine.profile.id,
+    })
   }
 }

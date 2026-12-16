@@ -210,6 +210,17 @@ body {
   image-rendering: crisp-edges;
   filter: drop-shadow(0 0 3px rgba(190, 210, 255, 0.55));
 }
+/* ES 2.3: 128 pixels at a 3.2 MHz pixel clock fill a little more of the line */
+.tv-canvas.tv-es23 {
+  aspect-ratio: 10 / 9;
+}
+/* 6K video board: 320 x 192 colour pixels over most of the picture */
+.tv-canvas.tv-es40 {
+  height: 74%;
+  aspect-ratio: 5 / 3;
+  filter: none;
+  border-radius: 4px;
+}
 .tv-glass::after {
   content: '';
   position: absolute;
@@ -718,6 +729,19 @@ select {
   align-items: center;
   gap: 6px;
 }
+.tape-what {
+  grid-column: 1 / -1;
+  margin: -2px 0 4px;
+  font: 0.75rem var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tape-what-none {
+  font-family: var(--body);
+  font-style: italic;
+}
 .tape-name {
   min-width: 0;
   font: 0.85rem var(--body);
@@ -839,4 +863,53 @@ select {
   .key:active {
     transform: none;
   }
+}
+
+/* ES 2.3 / ES 4.0 keyboards (drawn from the ROM's key tables) */
+.key-gap {
+  min-height: 52px;
+}
+.key-extra {
+  color: #7a4f1f;
+  font-size: 0.62rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.key-latched {
+  background: var(--accent);
+  color: #fff;
+  border-bottom-width: 1px;
+  transform: translateY(3px);
+}
+.key-latched .key-main {
+  color: #fff;
+}
+.system-switch {
+  margin-top: 10px;
+  width: fit-content;
+}
+
+/* ---- systems comparison ------------------------------------------------------------ */
+.table-wrap {
+  overflow-x: auto;
+}
+.compare {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+.compare th,
+.compare td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.compare tbody th {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.compare .current {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
 }

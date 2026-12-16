@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import type { Emulator } from '../emu/runner'
-import { CODE_SHIFT } from '../emu/keyboard'
+import { CODE_SHIFT, LevelKeyMapper, type KeyPos } from '../emu/keyboard'
 
 /**
  * On-screen keyboard laid out like the 4-row JU+TE keyboard (Abb. 16, J+T 11/1987):
@@ -76,6 +77,11 @@ const ROWS: KeyDef[][] = [
 ]
 
 export function Keyboard({ emu }: { emu: Emulator }) {
+  if (emu.keys instanceof LevelKeyMapper) return <LevelKeyboard emu={emu} keys={emu.keys} />
+  return <Keyboard2K emu={emu} />
+}
+
+function Keyboard2K({ emu }: { emu: Emulator }) {
   const press = (k: KeyDef) => {
     emu.beeper.resume()
     emu.tap(...emu.keys.tapsForCode(k.code))
@@ -110,6 +116,90 @@ export function Keyboard({ emu }: { emu: Emulator }) {
               <span className="key-kw">{k.kw ?? ''}</span>
             </button>
           ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Names of control codes on the ES 2.3 / ES 4.0 keys (manuals' key charts). */
+const CODE_NAMES: Record<number, string> = {
+  0x01: '←', 0x02: '→', 0x03: '↑', 0x04: '↓', 0x05: 'HOM', 0x06: 'SOL', 0x07: 'DEL', 0x08: 'DBS',
+  0x09: 'INS', 0x0a: 'LDE', 0x0b: 'LIN', 0x0c: 'CLS', 0x0d: 'RET', 0x0e: 'ESC', 0x20: 'SPACE',
+  // ES 4.0 character set: umlauts and sharp s
+  0x1a: 'ä', 0x1b: 'ö', 0x1c: 'ü', 0x1d: 'Ä', 0x1e: 'Ö', 0x1f: 'Ü', 0x7f: 'ß',
+}
+
+function codeLabel(code: number): string {
+  if (code === 0xff) return ''
+  if (code >= 0xc1 && code <= 0xc5) return `SHT${code - 0xc0}`
+  if (code >= 0x80 && code <= 0x87) return `F${code - 0x7f}`
+  return CODE_NAMES[code] ?? (code > 0x20 && code < 0x7f ? String.fromCharCode(code) : '')
+}
+
+/**
+ * ES 2.3 / ES 4.0 keyboard, drawn from the key tables in the EPROM. Shift keys (SHIFT, CTRL,
+ * SHT1-3) latch: click one, then the key; both are held together as on the real keyboard.
+ */
+function LevelKeyboard({ emu, keys }: { emu: Emulator; keys: LevelKeyMapper }) {
+  const [latched, setLatched] = useState<string[]>([])
+  const base = keys.levels[0]
+  // top keyboard row first: ES 2.3 stores the bottom row first
+  const tableRows = keys.kind === 'es23' ? [...base.keys()].reverse() : [...base.keys()]
+  const used = (col: number) => keys.levels.some((lv) => lv.some((row) => row[col] !== 0xff)) || [...keys.modifiers.values()].some((p) => p.col === col)
+  const cols = Array.from({ length: 16 }, (_, c) => c).filter(used)
+  const modAt = (col: number, row: number) => [...keys.modifiers].find(([, p]) => p.col === col && p.row === row)?.[0]
+
+  const press = (pos: KeyPos) => {
+    emu.beeper.resume()
+    const mods = latched.map((n) => keys.modifiers.get(n)!).filter(Boolean)
+    emu.tap({ keys: [...mods, pos] })
+    setLatched([])
+  }
+
+  return (
+    <div className="keyboard" role="group" aria-label={`${emu.profile.name} keyboard`}>
+      {tableRows.map((t, r) => (
+        <div className={`kb-row kb-row-${r}`} key={t} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
+          {cols.map((col) => {
+            const row = keys.matrixRow(t)
+            const mod = modAt(col, row)
+            const code = base[t][col]
+            const main = mod ?? codeLabel(code)
+            const shifted = keys.levels[1] ? codeLabel(keys.levels[1][t][col]) : ''
+            const extra = keys.levels.slice(2).map((lv) => codeLabel(lv[t][col])).filter(Boolean).join(' ')
+            if (!main) return <span key={col} className="key-gap" aria-hidden="true" />
+            const on = mod ? latched.includes(mod) : false
+            return (
+              <button
+                type="button"
+                key={col}
+                className={`key${main.length > 2 ? ' key-word' : ''}${mod ? ' key-shift' : ''}${on ? ' key-latched' : ''}`}
+                aria-pressed={mod ? on : undefined}
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  if (mod) setLatched((l) => (l.includes(mod) ? l.filter((x) => x !== mod) : [...l, mod]))
+                  else press({ col, row })
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (mod) setLatched((l) => (l.includes(mod) ? l.filter((x) => x !== mod) : [...l, mod]))
+                    else press({ col, row })
+                  }
+                }}
+                title={[shifted && `SHIFT/SHT1: ${shifted}`, extra && `more: ${extra}`].filter(Boolean).join(' · ') || undefined}
+              >
+                <span className="key-top">
+                  <span className="key-shift-ch">{shifted.toLowerCase() !== main.toLowerCase() ? shifted : ''}</span>
+                  <span className="key-extra">{extra}</span>
+                </span>
+                <span className="key-main">{keys.kind === 'es40' && /^[a-z]$/.test(main) ? main.toUpperCase() : main}</span>
+                <span className="key-kw" />
+              </button>
+            )
+          })}
         </div>
       ))}
     </div>

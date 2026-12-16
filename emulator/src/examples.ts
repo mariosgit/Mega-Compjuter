@@ -1,5 +1,5 @@
-/** Example programs from the original articles (Jugend+Technik 1987-1989). */
-import type { RamSize } from './emu/jtc'
+/** Example programs from the original articles (Jugend+Technik 1987-1990) and new ones. */
+import type { RamSize, SystemId } from './emu/systems'
 
 export interface Example {
   name: string
@@ -7,6 +7,10 @@ export interface Example {
   listing: string
   /** Needs more than the default RAM (the panel switches RAM before loading). */
   minRam?: RamSize
+  /** Systems it runs on (default: the 2K system only; most use its picture memory or INPUT style). */
+  systems?: SystemId[]
+  /** Shown in the listing box when the panel opens. */
+  start?: boolean
 }
 
 /**
@@ -43,6 +47,7 @@ export const EXAMPLES: Example[] = [
   {
     name: 'Hallo',
     note: 'Smallest test: prints a greeting.',
+    systems: ['2k', 'es23', 'es40'],
     listing: `10 PRINT "HALLO TINY"
 20 END`,
   },
@@ -82,6 +87,7 @@ export const EXAMPLES: Example[] = [
   },
   {
     name: 'Mondlandung',
+    start: true,
     note: 'Lunar landing: enter fuel (0–100) per step; land softly with fuel left.',
     listing: `10 PRINT "MONDLANDUNG"
 20 LET V=90,H=900,T=500
@@ -239,4 +245,110 @@ ${setewLines(900, 10, PIXEL_MC_ADDR, PIXEL_MC)}`,
 930 LET W=W-1;IF W>0 THEN GOTO 910
 940 PROC SETR[%F1,10];RETURN`,
   },
+  // ---- ES 2.3 (128 x 128, PLOT/DRAW in ROM) ------------------------------------------------
+  {
+    name: 'Smiley (PLOT)',
+    systems: ['es23'],
+    start: true,
+    note: 'The smiley with the ES 2.3 graphics routines in ROM: CALL %17FD plots the point (X,Y), CALL %17F7 draws a line from (V,W) to (X,Y); Z = 0 is white. 128 × 128 pixels, Y counts down from the top. CALL %17F4 waits for a key.',
+    listing: `10 PROC PTC[12];LET Z=0
+20 LET P=64,Q=64,R=40,F=0;GOSUB 300
+30 LET R=24,F=1;GOSUB 300
+40 LET W=44,Y=54,V=46
+50 LET X=V;CALL %17F7;LET V=V+32,X=V;CALL %17F7;LET V=V-31;IF V<51 THEN GOTO 50
+60 CALL %17F4;PROC PTC[12];END
+300 LET I=0,J=R,D=3-(2*R)
+310 LET X=P+I,Y=Q+J;CALL %17FD;LET X=P-I;CALL %17FD
+320 IF F=1 THEN GOTO 350
+330 LET Y=Q-J;CALL %17FD;LET X=P+I;CALL %17FD
+340 LET X=P+J,Y=Q-I;CALL %17FD;LET X=P-J;CALL %17FD
+350 IF I<(F*8) THEN GOTO 370
+360 LET X=P+J,Y=Q+I;CALL %17FD;LET X=P-J;CALL %17FD
+370 IF D<0 THEN LET D=D+(4*I)+6;GOTO 390
+380 LET D=D+(4*(I-J))+10,J=J-1
+390 LET I=I+1;IF I<=J THEN GOTO 310
+400 RETURN`,
+  },
+  {
+    name: 'Linien (DRAW)',
+    systems: ['es23'],
+    note: 'String art with the DRAW routine of ES 2.3 (CALL %17F7, line from V,W to X,Y): 32 straight lines make two curves. A key clears the screen.',
+    listing: `10 PROC PTC[12];LET Z=0,I=0
+20 LET V=0,W=I,X=I,Y=127;CALL %17F7
+30 LET V=127,W=127-I,X=127-I,Y=0;CALL %17F7
+40 LET I=I+8;IF I<128 THEN GOTO 20
+50 CALL %17F4;PROC PTC[12];END`,
+  },
+  // ---- ES 4.0 (6K system, 320 x 192, 16 colours) ---------------------------------------------
+  {
+    name: 'Farbfächer',
+    systems: ['es40'],
+    start: true,
+    note: 'A fan of lines in all 15 colours with the ES 4.0 DRAW routine (CALL %17F7, from V,W to X,Y, colour in Z: bit 0 brightness, 1 blue, 2 green, 3 red). A key clears the screen.',
+    listing: `10 PROC PTC[12]
+20 LET V=160,W=191,X=0,Y=0,Z=1
+30 CALL %17F7;LET X=X+4,Z=Z+1;IF Z>15 THEN LET Z=1
+40 IF X<320 THEN GOTO 30
+50 CALL %17F4;PROC PTC[12];END`,
+  },
+  {
+    name: 'Smiley (Farbe)',
+    systems: ['es40'],
+    note: 'The smiley in colour: yellow face (Z=13), white eyes (15), red mouth (9), with PLOT (CALL %17FD) and DRAW (CALL %17F7). X is stretched by 5/4 because the 6K pixels are taller than wide. A key clears the screen.',
+    listing: `10 PROC PTC[12]
+20 LET P=160,Q=96,R=80,F=0,Z=13;GOSUB 300
+30 LET R=50,F=1,Z=9;GOSUB 300
+40 LET Z=15,W=58,Y=74,V=126
+50 LET X=V;CALL %17F7;LET V=V+68,X=V;CALL %17F7;LET V=V-67;IF V<135 THEN GOTO 50
+60 CALL %17F4;PROC PTC[12];END
+300 LET I=0,J=R,D=3-(2*R)
+310 LET X=P+(I*5/4),Y=Q+J;CALL %17FD;LET X=P-(I*5/4);CALL %17FD
+320 IF F=1 THEN GOTO 350
+330 LET Y=Q-J;CALL %17FD;LET X=P+(I*5/4);CALL %17FD
+340 LET X=P+(J*5/4),Y=Q-I;CALL %17FD;LET X=P-(J*5/4);CALL %17FD
+350 IF I<(F*16) THEN GOTO 370
+360 LET X=P+(J*5/4),Y=Q+I;CALL %17FD;LET X=P-(J*5/4);CALL %17FD
+370 IF D<0 THEN LET D=D+(4*I)+6;GOTO 390
+380 LET D=D+(4*(I-J))+10,J=J-1
+390 LET I=I+1;IF I<=J THEN GOTO 310
+400 RETURN`,
+  },
+  {
+    name: 'DRAW (Heft)',
+    systems: ['es40'],
+    note: 'Example 1 from the ES 4.0 booklet (section 14.1): text crossed out with two DRAW lines in colour 15.',
+    listing: `10 PROC PTC[12]
+20 PRINT "DIESER TEXT WIRD MIT EINEM"
+30 PRINT "KREUZ DURCHGESTRICHEN"
+40 LET Z=15,V=0,W=0,X=200,Y=16;CALL %17F7
+50 LET W=16,Y=0;CALL %17F7;END`,
+  },
+  {
+    name: 'PLOT (Heft)',
+    systems: ['es40'],
+    note: 'Example 2 from the ES 4.0 booklet: a dotted underline, every other point in colour 15 (Z=X AND 1 * 15).',
+    listing: `10 PROC PTC[12]
+20 PRINT "UNTERSTREICHUNG MIT PUNKTEN"
+30 LET X=0,Y=10
+40 LET Z=X$A1*15;CALL %17FD
+50 LET X=X+1;IF X<216 THEN GOTO 40
+60 END`,
+  },
+  {
+    name: 'PTEST (Heft)',
+    systems: ['es40'],
+    note: 'Example 3 from the ES 4.0 booklet: PTEST (CALL %17FA) reads each point of a line through the text, PLOT writes it back with the colour inverted (Z=NOT[Z]).',
+    listing: `10 PROC PTC[12]
+20 PRINT "UMKEHRUNG DER FARBWERTE IN HALBER"
+30 PRINT "ZEICHENHOEHE IN DER ERSTEN ZEILE"
+40 LET X=0,Y=4
+50 CALL %17FA;LET Z=NOT[Z];CALL %17FD
+60 LET X=X+1;IF X<270 THEN GOTO 50
+70 END`,
+  },
 ]
+
+/** Examples for a system, in the order above. */
+export function examplesFor(id: SystemId): Example[] {
+  return EXAMPLES.filter((e) => (e.systems ?? ['2k']).includes(id))
+}

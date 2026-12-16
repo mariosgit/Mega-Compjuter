@@ -3,12 +3,13 @@
  * frames, feeds queued keystrokes, the cassette and the speaker.
  * Pure TS (no React) so it can also be driven from tests.
  */
-import { JuTe, type RamSize } from './jtc'
-import { KeyMapper, KeyPlayer, type Tap } from './keyboard'
+import { JuTe } from './jtc'
+import { createKeys, KeyPlayer, type Keys, type Tap } from './keyboard'
 import { TapeDeck, type Tape } from './tape'
 import { Beeper } from './audio'
 import { CPU_HZ } from './ub8830'
-import { listingToBytes, listingToKeys } from './basic'
+import { listingToBytes, listingToKeys, listingToLetters, programToText } from './basic'
+import { SYSTEMS, type RamSize, type SystemProfile } from './systems'
 
 /** 1, 2, 4 = times real speed; 0 = as fast as the browser allows. */
 export type Speed = 0 | 1 | 2 | 4
@@ -18,7 +19,8 @@ const TYPING_SPEEDUP = 10 // queued keystrokes play this much faster than real t
 
 export class Emulator {
   readonly machine: JuTe
-  readonly keys: KeyMapper
+  readonly profile: SystemProfile
+  readonly keys: Keys
   readonly player: KeyPlayer
   readonly deck: TapeDeck
   readonly beeper = new Beeper()
@@ -32,12 +34,14 @@ export class Emulator {
   private listeners = new Set<() => void>()
   private speakerLevel = false
 
-  constructor(ramSize: RamSize = 2048) {
-    this.machine = new JuTe(ramSize)
-    this.keys = new KeyMapper((a) => this.machine.peek(a))
+  constructor(ramSize?: RamSize, profile: SystemProfile = SYSTEMS['2k']) {
+    this.profile = profile
+    this.machine = new JuTe(ramSize, profile)
+    this.keys = createKeys(profile, (a) => this.machine.peek(a))
     this.player = new KeyPlayer(this.machine)
     this.deck = new TapeDeck(this.machine)
-    this.deck.onRecorded = (t) => this.onTapeRecorded?.(t)
+    // SAVE leaves the program in RAM: note what the tape holds
+    this.deck.onRecorded = (t) => this.onTapeRecorded?.({ ...t, program: this.readProgram() ?? '' })
     this.machine.trace = []
   }
 
@@ -87,11 +91,32 @@ export class Emulator {
 
   /** Type a BASIC listing into the editor (NEW first if requested). */
   typeListing(listing: string, clearFirst: boolean, minRam?: RamSize): string[] {
+    if (this.profile.editor === 'letters') return this.typeLetters(listing, clearFirst)
     const { strokes, errors } = listingToKeys(listing)
     if (this.ensureSpace(listingToBytes(listing).bytes.length, minRam)) errors.unshift('RAM switched to 8 KByte')
     if (clearFirst) this.player.push(...this.keys.tapsForCode(0x08).map((t) => ({ ...t, pause: 0.3 }))) // NEW
     for (const s of strokes) this.player.push(...this.keys.tapsForChar(s))
     return errors
+  }
+
+  /** ES 2.3 / ES 4.0: EDI command N (NEW), then each line as text + RETURN. */
+  private typeLetters(listing: string, clearFirst: boolean): string[] {
+    const { lines, errors } = listingToLetters(listing, this.profile.lineDigits)
+    if (clearFirst) this.typeText('N\n')
+    for (const line of lines) this.typeText(line + '\n')
+    return errors
+  }
+
+  /** Start of the BASIC program: registers 06h/07h of the interpreter (E000h after reset). */
+  get programStart(): number {
+    const r = this.machine.cpu.regs
+    const a = (r[6] << 8) | r[7]
+    return a >= 0x8000 ? a : 0xe000
+  }
+
+  /** The BASIC program in RAM as a listing (null if none). */
+  readProgram(): string | null {
+    return programToText((a) => this.machine.peek(a), this.programStart)
   }
 
   /**
@@ -100,6 +125,7 @@ export class Emulator {
    */
   get programSpace(): number {
     const size = this.machine.ramSize
+    if (this.profile.id !== '2k') return 0xf400 - this.programStart // ES: OS RAM from F400h/F500h
     return size <= 0x2000 ? size - 0x300 : 0x1d00
   }
 
@@ -108,7 +134,7 @@ export class Emulator {
    * needs `minRam` (e.g. machine code above it). Returns true if switched.
    */
   ensureSpace(bytes: number, minRam = 0): boolean {
-    if (this.machine.ramSize >= 0x2000) return false
+    if (this.profile.id !== '2k' || this.machine.ramSize >= 0x2000) return false
     if (bytes <= this.programSpace && minRam <= this.machine.ramSize) return false
     this.setRamSize(0x2000)
     this.machine.runSeconds(1) // let the OS come up before anything is typed or loaded
@@ -120,7 +146,8 @@ export class Emulator {
     const { bytes, errors } = listingToBytes(listing)
     const switchedRam = this.ensureSpace(bytes.length, minRam)
     this.player.clear()
-    bytes.forEach((b, i) => this.machine.poke(0xe000 + i, b))
+    const start = this.programStart
+    bytes.forEach((b, i) => this.machine.poke(start + i, b))
     this.notify()
     return { bytes: bytes.length, errors, switchedRam }
   }
