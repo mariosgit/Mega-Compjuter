@@ -87,6 +87,11 @@ ES 2.3 and ES 4.0:
   get their own layout (Eier-Hannes: left hand A/Y, right hand K/M; Angeln and Frosch: Y X C V B N M on
   L2 L1 ← ↑ → R1 R2), shown below the TV (`pad` in `src/software.ts`, defaults in `src/gamepad.ts`).
   *Keyboard* shows the JU+TE keyboard beside the TV for anything else.
+  On a touch screen (iPad, phone) without a gamepad, on-screen buttons sit beside the TV (below it in
+  portrait), like RetroArch's overlays: a D-pad you can slide across, the buttons the game uses with their
+  keys, Select and Start (games). They press the same buttons as a real pad, so the per-game layouts apply.
+  They go away once a real gamepad is used; *Touch* switches them on or off for good
+  (`src/components/TouchControls.tsx`).
 - A sticker or a moulded marking sits in the free corner left of the keys: little jokes after GDR type
   plates, car badges, quality seals and emblems (`src/components/Badges.tsx`, all drawn as SVG; the
   tooltip explains each one). A new one comes with every program typed in or loaded, or on a click.

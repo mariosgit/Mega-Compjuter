@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Emulator } from '../emu/runner'
 import { SYSTEMS, type SystemId } from '../emu/systems'
-import { PAD_BUTTONS, PAD_LABELS, PadKeys, padKeyLabel, padMapFor, padTaps, readPads, type PadButton, type PadMap } from '../gamepad'
+import {
+  PAD_BUTTONS,
+  PAD_LABELS,
+  PadKeys,
+  anyPadConnected,
+  padKeyLabel,
+  padMapFor,
+  padTaps,
+  readPads,
+  touchScreen,
+  type PadButton,
+  type PadMap,
+} from '../gamepad'
 import { SOFTWARE, type SoftwareEntry } from '../software'
-import { useEmuRefresh } from '../hooks'
+import { useEmuRefresh, useStoredState } from '../hooks'
 import { Screen } from './Screen'
 import { Keyboard } from './Keyboard'
+import { TouchControls } from './TouchControls'
 
 /** Systems in the game list, the colour games first. */
 const GAME_SYSTEMS: SystemId[] = ['es40', '2k']
@@ -47,7 +60,17 @@ export function GamepadMode({
   const [sel, setSel] = useState(0)
   const [keys, setKeys] = useState(false)
   const [full, setFull] = useState(() => !!document.fullscreenElement)
+  // touch buttons: shown on touch screens until a real gamepad is used, unless switched on or off by hand
+  const [padSeen, setPadSeen] = useState(() => anyPadConnected() || !touchScreen())
+  const [touchChoice, setTouchChoice] = useStoredState<boolean | null>('jute-tiny.touchControls', null)
+  const touchOn = touchChoice ?? !padSeen
+  const showTouch = touchOn && !keys
+  const touch = useRef(new Set<PadButton>())
+  useEffect(() => {
+    if (!showTouch) touch.current.clear()
+  }, [showTouch])
   const dialog = useRef<HTMLDialogElement>(null)
+  const pressedOn = useRef<EventTarget | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   // the polling loop reads these without restarting
@@ -80,7 +103,10 @@ export function GamepadMode({
   useEffect(() => {
     const d = dialog.current
     if (!d) return
-    if (menu && !d.open) d.showModal()
+    if (menu && !d.open) {
+      pressedOn.current = null
+      d.showModal()
+    }
     if (!menu && d.open) d.close()
   }, [menu])
   useEffect(() => {
@@ -109,13 +135,19 @@ export function GamepadMode({
     })
     // buttons still held from before (Start that opened this view, A that picked a game) count only
     // once they have been let go
-    let blocked = readPads()
+    let blocked = new Set([...readPads(), ...touch.current])
+    let seen = false
     let wasMenu = live.current.menu
     let prev = new Set<PadButton>()
     let repeatAt = 0
     let raf = 0
     const loop = (now: number) => {
-      const raw = readPads()
+      const real = readPads()
+      if (real.size && !seen) {
+        seen = true
+        setPadSeen(true)
+      }
+      const raw = new Set([...real, ...touch.current])
       const { menu, map } = live.current
       if (menu !== wasMenu) {
         blocked = new Set(raw)
@@ -162,6 +194,9 @@ export function GamepadMode({
           <button type="button" className="btn btn-small" onClick={openMenu}>
             Games <kbd>Start</kbd>
           </button>
+          <button type="button" className="btn btn-small" aria-pressed={touchOn} onClick={() => setTouchChoice(!touchOn)} title="On-screen gamepad for touch screens">
+            Touch
+          </button>
           <button type="button" className="btn btn-small" aria-pressed={keys} onClick={() => setKeys(!keys)}>
             Keyboard
           </button>
@@ -176,10 +211,21 @@ export function GamepadMode({
         </div>
       </header>
 
-      <div className="pad-main">
+      <div className={`pad-main${showTouch ? ' with-touch' : ''}`}>
         <div className="pad-tv">
           <Screen emu={emu} />
         </div>
+        {showTouch && (
+          <TouchControls
+            map={map}
+            system={sys}
+            press={(b, down) => {
+              emu.beeper.resume() // a touch is a user gesture: sound may start now (iOS)
+              if (down) touch.current.add(b)
+              else touch.current.delete(b)
+            }}
+          />
+        )}
         {keys && (
           <div className="pad-keys">
             <Keyboard emu={emu} />
@@ -193,8 +239,20 @@ export function GamepadMode({
         className="pad-menu"
         aria-labelledby="pad-menu-h"
         onClose={() => setMenu(false)}
+        // only clicks pressed inside the menu count: the finger that opened it with the touch Start
+        // button lifts off over the menu (a game, or the backdrop) and must not pick or close anything
+        onPointerDown={(e) => {
+          pressedOn.current = e.target
+        }}
+        onClickCapture={(e) => {
+          if (e.detail !== 0 && !pressedOn.current) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
+        }}
         onClick={(e) => {
-          if (e.target === dialog.current) setMenu(false)
+          if (e.target === dialog.current && pressedOn.current === dialog.current) setMenu(false)
+          pressedOn.current = null
         }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

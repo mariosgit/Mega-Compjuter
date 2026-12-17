@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Emulator } from '../src/emu/runner'
 import { SYSTEMS } from '../src/emu/systems'
-import { PadKeys, padMapFor, padTaps, readPads, type PadButton } from '../src/gamepad'
+import { PadKeys, anyPadConnected, padMapFor, padTaps, readPads, touchScreen, type PadButton } from '../src/gamepad'
 import { SOFTWARE, softwareFor } from '../src/software'
 
 /** A fake standard-layout pad on navigator.getGamepads. */
@@ -25,6 +25,19 @@ describe('gamepad', () => {
     expect([...readPads()].sort()).toEqual(['right', 'up'])
     fakePad([], [0, 0, 0, 0, 0, 0, -1, 1], 'xinput')
     expect([...readPads()].sort()).toEqual(['down', 'left'])
+  })
+
+  test('touch buttons by default only on touch screens without a gamepad', () => {
+    vi.stubGlobal('navigator', { maxTouchPoints: 5, getGamepads: () => [null] })
+    expect(touchScreen()).toBe(true)
+    expect(anyPadConnected()).toBe(false)
+    vi.stubGlobal('navigator', { maxTouchPoints: 0 })
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    expect(touchScreen()).toBe(false)
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(any-pointer: coarse)' }))
+    expect(touchScreen()).toBe(true)
+    fakePad([])
+    expect(anyPadConnected()).toBe(true)
   })
 
   test('default keys, with the games\' own buttons on top', () => {

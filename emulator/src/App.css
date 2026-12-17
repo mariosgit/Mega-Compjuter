@@ -712,6 +712,169 @@ kbd {
     width: min(46%, 600px);
   }
 }
+/* touch buttons beside the TV (landscape) or below it (portrait) */
+.pad-main.with-touch {
+  --tb: clamp(46px, 9vmin, 76px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'left tv right';
+  align-items: center;
+  gap: 10px 14px;
+}
+.with-touch .pad-tv {
+  grid-area: tv;
+  align-self: stretch;
+  min-height: 0;
+}
+.touch-left {
+  grid-area: left;
+}
+.touch-right {
+  grid-area: right;
+}
+@media (max-aspect-ratio: 1/1) {
+  .pad-main.with-touch {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'tv tv' 'left right';
+  }
+}
+.touch-left,
+.touch-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch-btn,
+.dp {
+  background: rgb(255 255 255 / 0.08);
+  border: 2px solid rgb(255 255 255 / 0.24);
+  color: #e6ece7;
+  font-family: var(--display);
+}
+.touch-btn {
+  appearance: none;
+  width: var(--tb);
+  height: var(--tb);
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+.touch-btn b {
+  font-size: calc(var(--tb) * 0.34);
+  line-height: 1;
+}
+.touch-btn span {
+  font-size: calc(var(--tb) * 0.2);
+  font-weight: 600;
+  color: #f2d98a;
+  line-height: 1.1;
+}
+.touch-on {
+  background: rgb(114 192 141 / 0.45);
+  border-color: #72c08d;
+}
+.touch-gap {
+  width: var(--tb);
+  height: var(--tb);
+}
+.touch-face {
+  display: grid;
+  grid-template-columns: repeat(3, var(--tb));
+  grid-template-rows: repeat(3, var(--tb));
+  grid-template-areas: '. n .' 'w . e' '. s .';
+}
+.tf-n {
+  grid-area: n;
+}
+.tf-w {
+  grid-area: w;
+}
+.tf-e {
+  grid-area: e;
+}
+.tf-s {
+  grid-area: s;
+}
+.touch-shoulders {
+  display: flex;
+  gap: 8px;
+}
+.touch-shoulders .touch-btn,
+.touch-shoulders .touch-gap {
+  width: calc(var(--tb) * 1.15);
+  height: calc(var(--tb) * 0.72);
+  border-radius: 12px;
+}
+.touch-small .touch-btn {
+  width: auto;
+  min-width: calc(var(--tb) * 1.5);
+  height: calc(var(--tb) * 0.55);
+  padding: 0 10px;
+  border-radius: 999px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.touch-small .touch-btn b {
+  font-size: calc(var(--tb) * 0.24);
+}
+.touch-dpad {
+  position: relative;
+  width: calc(var(--tb) * 2.7);
+  height: calc(var(--tb) * 2.7);
+  touch-action: none;
+}
+.dp {
+  position: absolute;
+  width: 34%;
+  height: 34%;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--tb) * 0.26);
+  font-weight: 600;
+  pointer-events: none;
+}
+.dp-up {
+  left: 33%;
+  top: 0;
+  border-radius: 10px 10px 0 0;
+  border-bottom: 0;
+}
+.dp-down {
+  left: 33%;
+  bottom: 0;
+  border-radius: 0 0 10px 10px;
+  border-top: 0;
+}
+.dp-left {
+  top: 33%;
+  left: 0;
+  border-radius: 10px 0 0 10px;
+  border-right: 0;
+}
+.dp-right {
+  top: 33%;
+  right: 0;
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+}
+.dp-mid {
+  left: 33%;
+  top: 33%;
+  border: 0;
+}
 .pad-menu {
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);

@@ -53,6 +53,12 @@ export function anyPadConnected(): boolean {
   return [...pads].some((p) => p?.connected)
 }
 
+/** A touch screen (tablet, phone, handheld): there the on-screen buttons are shown in gamepad mode. */
+export function touchScreen(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return navigator.maxTouchPoints > 0 || (typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches)
+}
+
 /** The keys for all games: arrows, A = RET, B = fire (↑), Select = end (ES: ESC, 2K games: X). */
 export function padMapFor(system: SystemId, game?: PadMap): PadMap {
   return {
