@@ -79,6 +79,14 @@ ES 2.3 and ES 4.0:
   games keep the background under a player at `Z=%8080` and up) gets enough RAM for it, usually 32 KByte:
   with less, HIDEPLAYER reads the buffer back as FFh and leaves white blocks. Tetris, Sokoban, Mine, Life, Wurmi, Apollo 2021 and
   the ES 4.0 cassette programs all run this way.
+- *Gamepad mode* (button at the top, or Start on a gamepad): just the TV, full screen if the browser allows
+  (a tap on ⛶ does), for handhelds and gamepads (browser Gamepad API, standard layout). Start opens the list
+  of games (ES 4.0 and 2K; another system boots first), ✚ chooses, A plays, B goes back; the list also leads
+  back to the page (or Esc). In a game the D-pad and the left stick are the arrow keys, A = RET, B = fire
+  (↑, or ↓ / → for the games that fire that way), Select = end (ESC; 2K games: X). Games with letter keys
+  get their own layout (Eier-Hannes: left hand A/Y, right hand K/M; Angeln and Frosch: Y X C V B N M on
+  L2 L1 ← ↑ → R1 R2), shown below the TV (`pad` in `src/software.ts`, defaults in `src/gamepad.ts`).
+  *Keyboard* shows the JU+TE keyboard beside the TV for anything else.
 - A sticker or a moulded marking sits in the free corner left of the keys: little jokes after GDR type
   plates, car badges, quality seals and emblems (`src/components/Badges.tsx`, all drawn as SVG; the
   tooltip explains each one). A new one comes with every program typed in or loaded, or on a click.

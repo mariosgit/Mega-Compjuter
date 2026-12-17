@@ -32,6 +32,8 @@ export class Emulator {
   actualSpeed = 1
   /** Counts programs typed in or loaded (the keyboard badge changes with it). */
   loads = 0
+  /** Name of the last memory image loaded (a bundled game), null after typing or loading a listing. */
+  program: string | null = null
   onTapeRecorded: ((t: Tape) => void) | null = null
 
   private listeners = new Set<() => void>()
@@ -100,6 +102,7 @@ export class Emulator {
   /** Type a BASIC listing into the editor (NEW first if requested). */
   typeListing(listing: string, clearFirst: boolean, minRam?: RamSize): string[] {
     this.loads++
+    this.program = null
     if (this.profile.editor === 'letters') return this.typeLetters(listing, clearFirst)
     const { strokes, errors } = listingToKeys(listing)
     if (this.ensureSpace(listingToBytes(listing).bytes.length, minRam)) errors.unshift('RAM switched to 8 KByte')
@@ -154,6 +157,7 @@ export class Emulator {
   loadListing(listing: string, minRam?: RamSize): { bytes: number; errors: string[]; switchedRam: boolean } {
     const { bytes, errors } = listingToBytes(listing)
     this.loads++
+    this.program = null
     const switchedRam = this.ensureSpace(bytes.length, minRam)
     this.player.clear()
     const start = this.programStart
@@ -168,6 +172,7 @@ export class Emulator {
    */
   loadImage(img: ProgramImage): { switchedRam: RamSize | null; fits: boolean } {
     this.loads++
+    this.program = img.name
     let switchedRam: RamSize | null = null
     // RAM down to the load address, and to any buffer the program uses below it. 2K: RAM up to 8 KByte
     // is mirrored over E000h-FFFFh, so what counts is whether the program fits below the OS area.

@@ -569,6 +569,225 @@ kbd {
   background: #525659;
 }
 
+/* ---- gamepad mode: just the TV, as big as the window allows ---------------------- */
+.padmode {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: #050605;
+  color: #d9dfda;
+  padding: max(6px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px))
+    max(6px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+  gap: 6px;
+}
+.pad-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.pad-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--display);
+}
+.pad-title b {
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+}
+.pad-title span {
+  color: #8d978f;
+  font-size: 0.9rem;
+}
+.pad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.padmode .btn {
+  background: #1b211d;
+  color: #d9dfda;
+  border-color: #34403a;
+}
+.padmode .btn[aria-pressed='true'] {
+  background: #2f6b45;
+  border-color: #3f8a5b;
+}
+.padmode kbd,
+.pad-menu kbd {
+  font: 600 0.75rem var(--display);
+  padding: 0 5px;
+  border: 1px solid #4a564f;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #151a17;
+  color: #e7ece8;
+}
+.pad-tv {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.padmode .tv {
+  max-width: none;
+  flex: 1;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  display: flex;
+}
+.padmode .tv-glass {
+  flex: 1;
+  aspect-ratio: auto;
+  border-radius: 14px / 18px;
+  container-type: size;
+}
+/* the picture as big as fits, in its own aspect ratio */
+.padmode .tv-canvas {
+  height: auto;
+  width: min(96cqw, calc(92cqh * var(--ar)));
+}
+.tv-canvas {
+  --ar: 0.8889;
+}
+.tv-canvas.tv-es23 {
+  --ar: 1.1111;
+}
+.tv-canvas.tv-es40 {
+  --ar: 1.6667;
+}
+.pad-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 0;
+  font: 500 0.9rem var(--display);
+  color: #aab4ad;
+}
+.pad-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pad-cap {
+  font: 700 0.85rem var(--display);
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--key);
+  color: var(--key-ink);
+  border-bottom: 2px solid var(--key-edge);
+}
+.pad-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pad-keys {
+  flex: none;
+}
+.pad-keys .keyboard {
+  max-width: 640px;
+}
+.pad-keys .key {
+  min-height: 40px;
+}
+/* landscape (handhelds): the keyboard beside the TV */
+@media (min-aspect-ratio: 4/3) {
+  .pad-main {
+    flex-direction: row;
+    align-items: center;
+  }
+  .pad-tv {
+    align-self: stretch;
+  }
+  .pad-keys {
+    width: min(46%, 600px);
+  }
+}
+.pad-menu {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 14px 16px 16px;
+  border: 1px solid #34403a;
+  border-radius: 10px;
+  background: #121613;
+  color: #e2e8e3;
+  display: none;
+  flex-direction: column;
+}
+.pad-menu[open] {
+  display: flex;
+}
+.pad-menu::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+.pad-menu h2 {
+  margin: 0;
+  font: 700 1.4rem var(--display);
+}
+.pad-menu-hint {
+  margin: 2px 0 10px;
+  color: #9aa69e;
+  font-size: 0.9rem;
+}
+.pad-menu-list {
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pad-menu h3 {
+  margin: 10px 0 4px;
+  font: 600 0.8rem var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9aa69e;
+}
+.pad-item {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 1px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-family: var(--body);
+}
+.pad-item b {
+  font: 700 1.1rem var(--display);
+}
+.pad-item span {
+  font-size: 0.82rem;
+  color: #9aa69e;
+}
+.pad-item:hover {
+  background: #1a201c;
+}
+.pad-item-on {
+  background: #20352a;
+  border-color: #72c08d;
+}
+.pad-item:focus-visible {
+  outline: 2px solid #72c08d;
+  outline-offset: 1px;
+}
+.pad-item-exit {
+  margin-top: 8px;
+}
+
 /* ---- panels -------------------------------------------------------------------- */
 .panel {
   padding-block: 16px;
@@ -1005,8 +1224,11 @@ select {
   color: #fff;
 }
 .system-switch {
-  margin-top: 10px;
   width: fit-content;
+}
+/* system switch and gamepad button, centred on one line */
+.brand > .row {
+  margin-top: 10px;
 }
 
 /* ---- systems comparison ------------------------------------------------------------ */

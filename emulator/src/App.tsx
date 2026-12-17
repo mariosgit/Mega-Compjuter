@@ -12,6 +12,9 @@ import { DebugPanel } from './components/DebugPanel'
 import { DocViewer } from './components/DocViewer'
 import { useEmuRefresh } from './hooks'
 import { DOCS, DOCS_LOCAL, docUrl, type Doc } from './docs'
+import { GamepadMode, requestFullscreen } from './components/GamepadMode'
+import { readPads } from './gamepad'
+import { softwareImage, type SoftwareEntry } from './software'
 
 /** System from the URL hash (#2k, #es23, #es40), so links and reloads keep it. */
 function systemFromHash(): SystemId {
@@ -27,7 +30,58 @@ const PC_SPECIAL: Record<string, SpecialKey> = {
 export default function App() {
   const [emu, setEmu] = useState(() => new Emulator(undefined, SYSTEMS[systemFromHash()]))
   const [doc, setDoc] = useState<Doc | null>(null)
+  const [padMode, setPadMode] = useState(false)
   const sys = emu.profile
+
+  const enterPadMode = () => {
+    emu.beeper.resume()
+    requestFullscreen() // may be refused without a click or tap: the view fills the window anyway
+    setPadMode(true)
+  }
+  const exitPadMode = () => {
+    setPadMode(false)
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  }
+
+  // a game from the gamepad menu: on another system, boot that one first
+  const playGame = (id: SystemId, entry: SoftwareEntry) => {
+    let target = emu
+    if (id !== emu.profile.id) {
+      target = new Emulator(undefined, SYSTEMS[id])
+      target.player.run(1.5) // the OS is up before the program goes in
+      target.machine.speakerEdges.length = 0
+      if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id)
+      setEmu(target)
+    }
+    target.beeper.resume()
+    const img = softwareImage(id, entry)
+    target.loadImage(img)
+    target.startImage(img)
+  }
+
+  // Start on a gamepad switches to gamepad mode
+  useEffect(() => {
+    if (padMode) return
+    let raf = 0
+    let start = false
+    const loop = () => {
+      const now = readPads().has('start')
+      if (now && !start) enterPadMode()
+      start = now
+      raf = requestAnimationFrame(loop)
+    }
+    const begin = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(loop)
+    }
+    // Chrome lists a pad only after one of its buttons was pressed on this page
+    window.addEventListener('gamepadconnected', begin)
+    begin()
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('gamepadconnected', begin)
+    }
+  })
 
   // switching the system = a different computer: new machine, power on
   const switchTo = (id: SystemId) => {
@@ -99,6 +153,8 @@ export default function App() {
     }
   }, [emu, sys])
 
+  if (padMode) return <GamepadMode key={sys.id} emu={emu} onPlay={playGame} onExit={exitPadMode} />
+
   return (
     <div className="page">
       <header className="masthead">
@@ -107,7 +163,17 @@ export default function App() {
             JU<span className="plus">+</span>TE Tiny
           </h1>
           <p className="sub">{sys.tagline}</p>
-          <SystemSwitch current={sys.id} onSwitch={switchTo} />
+          <div className="row">
+            <SystemSwitch current={sys.id} onSwitch={switchTo} />
+            <button
+              type="button"
+              className="btn btn-small pad-enter"
+              onClick={enterPadMode}
+              title="Just the TV, full screen, played with a gamepad (Start on the gamepad does the same)"
+            >
+              Gamepad mode
+            </button>
+          </div>
         </div>
         <StatusBar emu={emu} />
       </header>
