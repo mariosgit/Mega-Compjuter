@@ -74,9 +74,11 @@ describe('JU+TE machine', () => {
     type('10\nP"HI";E\n')
     run(6)
     const before = Array.from({ length: 12 }, (_, i) => m.peek(0xe000 + i))
+    deck.record()
     kp.push(...km.tapsForCode(0x50, true)) // SAVE
     run(10)
     expect(tape).not.toBeNull()
+    expect(deck.armed).toBe(false) // stops by itself after the SAVE
     kp.push(...km.tapsForCode(0x08)) // NEW
     run(2)
     expect(m.peek(0xe000)).toBe(0)

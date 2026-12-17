@@ -102,6 +102,11 @@ body {
   border-bottom: 2px solid var(--ink);
   padding-bottom: 12px;
 }
+.brand {
+  /* take the room the status pills leave: the tagline stays on one line on wide screens */
+  flex: 1 1 0;
+  min-width: min(100%, 420px);
+}
 .brand h1 {
   font: 700 clamp(2.2rem, 5vw, 3.4rem) / 0.9 var(--display);
   letter-spacing: 0.01em;
@@ -114,7 +119,6 @@ body {
 .brand .sub {
   margin: 6px 0 0;
   color: var(--muted);
-  max-width: 60ch;
 }
 .status {
   display: flex;
@@ -253,6 +257,60 @@ body {
   width: 100%;
   margin: 0 auto;
   container-type: inline-size;
+}
+/* a sticker or a moulded marking in the free corner left of the keys (Badges.tsx) */
+.keyboard {
+  position: relative;
+}
+.kb-badge {
+  position: absolute;
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  line-height: 0;
+}
+.kb-badge svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.kb-badge-sticker svg {
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.5));
+}
+.kb-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.kb-badge .b-disp {
+  font-family: var(--display);
+}
+.kb-badge .b-mono {
+  font-family: var(--mono);
+}
+.kb-badge .emb-lo {
+  color: rgb(0 0 0 / 0.45);
+}
+.kb-badge .emb-hi {
+  color: rgb(255 240 220 / 0.2);
+}
+.kb-badge .emb-face {
+  color: color-mix(in srgb, var(--board) 85%, black);
+}
+.kb-badge .b-cursor {
+  animation: b-blink 1.1s steps(1) infinite;
+}
+@keyframes b-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-badge .b-cursor {
+    animation: none;
+  }
 }
 .kb-row {
   display: grid;
@@ -740,10 +798,18 @@ select {
 /* cassette */
 .tape-status {
   display: flex;
+  flex-wrap: wrap;
   min-height: 2rem; /* same height with and without the Stop button */
   align-items: center;
   gap: 8px;
   font: 0.85rem var(--mono);
+}
+.tape-state {
+  /* its own line in every state, so the panel doesn't jump when the text changes */
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .dot {
   width: 10px;
@@ -753,6 +819,18 @@ select {
 }
 .dot-rec {
   background: var(--signal);
+}
+.dot-armed {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--signal);
+}
+.dot-hear {
+  background: var(--busy);
+}
+.btn-rec[aria-pressed='true'] {
+  border-color: var(--signal);
+  color: var(--signal);
+  opacity: 1;
 }
 .dot-play {
   background: var(--accent);

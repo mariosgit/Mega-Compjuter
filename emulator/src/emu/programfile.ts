@@ -10,6 +10,8 @@ export interface ProgramImage {
   /** 'basic': a BASIC program at E000h, started with RUN; 'mc': machine code, started at `start`. */
   kind: 'basic' | 'mc'
   start: number
+  /** Lowest RAM address the program uses besides its own bytes (e.g. buffers at 8000h), if lower. */
+  usesFrom?: number
 }
 
 /** BASIC program start after reset (registers 06h/07h). */
@@ -23,6 +25,27 @@ export function looksLikeBasic(bytes: Uint8Array): boolean {
   if (bytes.length < 4 || !(bytes[0] & 0x80)) return false
   const num = ((bytes[0] & 0x7f) << 8) | bytes[1]
   return num > 0 && bytes[2] >= 0x41 && bytes[2] <= 0x5a
+}
+
+/**
+ * Lowest address in 8000h-DFFFh that a BASIC program names as a constant (`%8080`). Games keep
+ * buffers there, e.g. the background under a player (SHOWPLAYER saves it at Z): the machine needs
+ * RAM down to that address, or HIDEPLAYER puts back FFh (white blocks).
+ */
+export function basicUsesFrom(bytes: Uint8Array): number | undefined {
+  const text = String.fromCharCode(...bytes)
+  let low: number | undefined
+  for (const m of text.matchAll(/%([0-9A-F]{4})/g)) {
+    const a = parseInt(m[1], 16)
+    if (a >= 0x8000 && a < BASIC_START && (low === undefined || a < low)) low = a
+  }
+  return low
+}
+
+function image(name: string, addr: number, bytes: Uint8Array, start: number): ProgramImage {
+  const basic = addr === BASIC_START && looksLikeBasic(bytes)
+  const usesFrom = basic ? basicUsesFrom(bytes) : undefined
+  return { name, addr, bytes, kind: basic ? 'basic' : 'mc', start, ...(usesFrom !== undefined && { usesFrom }) }
 }
 
 /**
@@ -40,10 +63,9 @@ export function parseProgramFile(fileName: string, data: Uint8Array, addr = BASI
     const length = Math.min(data.length - 0x80, end >= load ? end - load + 1 : data.length - 0x80)
     const bytes = data.slice(0x80, 0x80 + length)
     const name = String.fromCharCode(...data.subarray(0, 11)).replace(/[\0 ]+$/, '') || base
-    return { name, addr: load, bytes, kind: load === BASIC_START && looksLikeBasic(bytes) ? 'basic' : 'mc', start }
+    return image(name, load, bytes, start)
   }
-  const bytes = data.slice()
-  return { name: base, addr, bytes, kind: addr === BASIC_START && looksLikeBasic(bytes) ? 'basic' : 'mc', start: addr }
+  return image(base, addr, data.slice(), addr)
 }
 
 export function fromBase64(s: string): Uint8Array {

@@ -16,6 +16,7 @@ export function SoftwarePanel({ emu }: { emu: Emulator }) {
   useEmuRefresh(emu, 2)
   const id = emu.profile.id
   const library = softwareFor(id)
+  const keyword = emu.profile.editor === 'keyword'
   const [current, setCurrent] = useState<SoftwareEntry | null>(null)
   const [file, setFile] = useState<{ name: string; data: Uint8Array } | null>(null)
   const [addr, setAddr] = useState('E000')
@@ -24,11 +25,14 @@ export function SoftwarePanel({ emu }: { emu: Emulator }) {
   const run = (img: ProgramImage, start = true) => {
     emu.beeper.resume()
     const r = emu.loadImage(img)
-    if (start) emu.startImage(img)
+    const started = start && emu.startImage(img)
     const parts = [`${img.name}: ${img.bytes.length} bytes at ${hex4(img.addr)}h.`]
     if (r.switchedRam) parts.push(`RAM switched to ${r.switchedRam / 1024} KByte (power cycle).`)
     if (!r.fits) parts.push('Part of it is outside the RAM.')
-    if (!start) parts.push(img.kind === 'basic' ? 'Start with R RET.' : `Start with M RET, then J${hex4(img.start)} RET.`)
+    if (!started) {
+      if (img.kind === 'basic') parts.push(keyword ? 'Start with + (RUN).' : 'Start with R RET.')
+      else parts.push(keyword ? `Start it from BASIC: CALL %${hex4(img.start)}.` : `Start with M RET, then J${hex4(img.start)} RET.`)
+    }
     setMessage(parts.join(' '))
   }
 
@@ -52,8 +56,11 @@ export function SoftwarePanel({ emu }: { emu: Emulator }) {
       {library.length > 0 && (
         <>
           <p className="hint">
-            Games by {library[0].author} (WOKO-Soft, 2015–2021) for the 6K colour system, free to use. A click loads
-            one into RAM and starts it; arrow keys work from the PC keyboard. RESET stops a game.
+            {id === 'es40'
+              ? `Games by ${library[0].author} (WOKO-Soft, 2015–2021) for the 6K colour system, free to use.`
+              : `Games by ${library[0].author} (WOKO-Soft, 2016) for this system with 4 KByte RAM or more, free to use.`}{' '}
+            A click loads one into RAM and starts it; {keyword ? 'ENTER and X' : 'arrow keys'} work from the PC
+            keyboard. RESET stops a game.
           </p>
           <div className="chips" role="list" aria-label="Bundled programs">
             {library.map((e) => (

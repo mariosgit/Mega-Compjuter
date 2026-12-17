@@ -1,6 +1,6 @@
 // Bundled programs (memory images), see software/SOURCE.md.
 import { SOFTWARE_FILES } from './emu/roms/software'
-import { BASIC_START, fromBase64, looksLikeBasic, type ProgramImage } from './emu/programfile'
+import { BASIC_START, fromBase64, parseProgramFile, type ProgramImage } from './emu/programfile'
 import type { SystemId } from './emu/systems'
 
 export interface SoftwareEntry {
@@ -40,9 +40,16 @@ const ES40: SoftwareEntry[] = [
   { file: 'bowling.bin', name: 'Bowling', author: WOKO, note: 'Bowl with ↑, ENTER = next.' },
   { file: '17und4.bin', name: '17 und 4', author: WOKO, note: 'The card game (blackjack) against the computer. ↑ ↓, ESC.' },
   { file: 'wuerfel.bin', name: 'Würfelspiel', author: WOKO, year: 2020, note: 'Dice against the computer: ↑ ↓ choose the target, ENTER.' },
+  { file: 'tropfen.bin', name: 'Tropfen fangen', author: WOKO, year: 2016, note: 'Catch the water drops with ← →: ten per round, then the next round is faster. ENTER = end.' },
 ]
 
-export const SOFTWARE: Partial<Record<SystemId, SoftwareEntry[]>> = { es40: ES40 }
+/** For the 2K system (he calls it the 4K system: 4 KByte RAM), same collection. */
+const K2: SoftwareEntry[] = [
+  { file: 'ballern.bin', name: 'Ballerspiel', author: WOKO, year: 2016, note: 'Your rocket (V) swings to and fro: hit the target (U) with ENTER. Ten hits, then the score. X = end.' },
+  { file: 'bandit.bin', name: 'Einarmiger Bandit', author: WOKO, year: 2016, note: 'Slot machine: 2000 points to start, bet up to 1000 (digits, ENTER). Two equal numbers win. ENTER = next spin, X = end.' },
+]
+
+export const SOFTWARE: Partial<Record<SystemId, SoftwareEntry[]>> = { '2k': K2, es40: ES40 }
 
 export function softwareFor(id: SystemId): SoftwareEntry[] {
   return SOFTWARE[id] ?? []
@@ -51,5 +58,5 @@ export function softwareFor(id: SystemId): SoftwareEntry[] {
 /** The memory image of a bundled program. */
 export function softwareImage(id: SystemId, e: SoftwareEntry): ProgramImage {
   const bytes = fromBase64(SOFTWARE_FILES[`${id}/${e.file}`])
-  return { name: e.name, addr: BASIC_START, bytes, kind: looksLikeBasic(bytes) ? 'basic' : 'mc', start: BASIC_START }
+  return { ...parseProgramFile(e.file, bytes, BASIC_START), name: e.name }
 }

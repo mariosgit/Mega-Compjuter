@@ -3,12 +3,14 @@
 ## `es40/`: games for ES 4.0 (6K system, colour) by Wolfgang Kott ("WOKO-Soft"), 2015–2021
 
 RAM images for address E000h: a TINY-MP-BASIC program (some with machine code and sprite data
-behind it), started with `R` from the EDI. They run with 8 KByte RAM.
+behind it), started with `R` from the EDI. Most run with 8 KByte RAM; those that keep player buffers at
+8000h and up (`Z=%8080`) need 32 KByte, which the loader switches to.
 
 Source: hc-ddr.hucki.net, JU+TE Tiny software page (https://hc-ddr.hucki.net/wiki/doku.php/tiny/software):
 
 - `software_tiny6k.zip` → `Software/Wolfgang/*.BIN` (program collection from tiny-computer.de)
 - `software_12_2022.zip` → `Soft/*.BIN` (newer versions of some games)
+- `tiny_programme_wolfgang.zip` → `TROPF_PC.BIN` (Tropfen fangen, his version for the emulator)
 
 The author's note in `tiny_programme_wolfgang.zip` (`Programme.txt`):
 
@@ -41,6 +43,24 @@ The author's note in `tiny_programme_wolfgang.zip` (`Programme.txt`):
 | skarabaeus.bin | Wolfgang/SKARA.BIN | e6e1da87aaf6b8e497d0c59fb5bf1f84d48da256 |
 | skeet.bin | Wolfgang/SKEET.BIN | 77afee5d1300836f86d9ed89f43a360eb122ca8e |
 | wuerfel.bin | Wolfgang/WURF.BIN | 321bb4c4e4b990bf6a1285f4fae2cd7d3ccd14aa |
+| tropfen.bin | TROPF_PC.BIN | f5d0e237de162f361e3d7367544302d10e45af6b |
+
+Also in `tiny_programme_wolfgang.zip`, not bundled: `ALIEN_PC.BIN` and `Wurf-PC.BIN` (2016 versions of
+Aliens-Krieg and Würfelspiel; the newer ones above are bundled), and `Neue_Spiele_6k.BIN`, an 8 KByte EPROM
+image with the hardware versions of the three games (copied to E000h with the monitor, `M2000 E000 08DE`;
+the EPROM socket at 2000h is not emulated).
+
+## `2k/`: games for the 2K system by Wolfgang Kott, 2016
+
+From `tiny_programme_wolfgang.zip`, the part he calls "4k-System" (the 2K OS with 4 KByte RAM): BASIC
+programs for E000h that use the 2K OS routines (`CALL %8DD` clear screen, `CALL %C56` keyboard). They
+are larger than 2 KByte RAM allows, so the loader switches to 8 KByte. Started with `+` (RUN). Same
+permission as above.
+
+| File | Original | SHA-1 |
+|---|---|---|
+| ballern.bin | ballern.bin | ee87b5574233429d22ab442855257a82bbe08f98 |
+| bandit.bin | BanditV3.bin | b2150556626f75eb33531ccbe1cab63746799579 |
 
 `scripts/gen-roms.mjs` embeds them as base64 in `src/emu/roms/software.ts` (generated, gitignored).
 

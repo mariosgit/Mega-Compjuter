@@ -10,7 +10,7 @@ import { Beeper } from './audio'
 import { CPU_HZ } from './ub8830'
 import { listingToBytes, listingToKeys, listingToLetters, programToText } from './basic'
 import { SYSTEMS, type RamSize, type SystemProfile } from './systems'
-import { hex4, type ProgramImage } from './programfile'
+import { BASIC_START, hex4, type ProgramImage } from './programfile'
 
 /** 1, 2, 4 = times real speed; 0 = as fast as the browser allows. */
 export type Speed = 0 | 1 | 2 | 4
@@ -30,6 +30,8 @@ export class Emulator {
   paused = false
   /** Measured emulation speed relative to the real machine. */
   actualSpeed = 1
+  /** Counts programs typed in or loaded (the keyboard badge changes with it). */
+  loads = 0
   onTapeRecorded: ((t: Tape) => void) | null = null
 
   private listeners = new Set<() => void>()
@@ -97,6 +99,7 @@ export class Emulator {
 
   /** Type a BASIC listing into the editor (NEW first if requested). */
   typeListing(listing: string, clearFirst: boolean, minRam?: RamSize): string[] {
+    this.loads++
     if (this.profile.editor === 'letters') return this.typeLetters(listing, clearFirst)
     const { strokes, errors } = listingToKeys(listing)
     if (this.ensureSpace(listingToBytes(listing).bytes.length, minRam)) errors.unshift('RAM switched to 8 KByte')
@@ -150,6 +153,7 @@ export class Emulator {
   /** Put a listing straight into RAM, as LOAD from tape would. */
   loadListing(listing: string, minRam?: RamSize): { bytes: number; errors: string[]; switchedRam: boolean } {
     const { bytes, errors } = listingToBytes(listing)
+    this.loads++
     const switchedRam = this.ensureSpace(bytes.length, minRam)
     this.player.clear()
     const start = this.programStart
@@ -163,8 +167,17 @@ export class Emulator {
    * down to its address (e.g. 8000h needs 32 KByte), switch to the smallest size that does (power cycle).
    */
   loadImage(img: ProgramImage): { switchedRam: RamSize | null; fits: boolean } {
+    this.loads++
     let switchedRam: RamSize | null = null
-    const needed = this.profile.ramSizes.find((s) => this.profile.id !== '2k' && 0x10000 - s <= img.addr)
+    // RAM down to the load address, and to any buffer the program uses below it. 2K: RAM up to 8 KByte
+    // is mirrored over E000h-FFFFh, so what counts is whether the program fits below the OS area.
+    const low = Math.min(img.addr, img.usesFrom ?? img.addr)
+    const needed =
+      this.profile.id === '2k'
+        ? img.addr === BASIC_START && img.bytes.length > this.programSpace && this.machine.ramSize < 0x2000
+          ? (0x2000 as RamSize)
+          : undefined
+        : this.profile.ramSizes.find((s) => 0x10000 - s <= low)
     if (needed && this.machine.ramSize < needed) {
       this.setRamSize(needed)
       switchedRam = needed
@@ -178,9 +191,15 @@ export class Emulator {
   }
 
   /** Start a loaded image from the EDI: R (RUN) for BASIC, otherwise MON (M) and J<start>. */
-  startImage(img: ProgramImage): void {
-    if (img.kind === 'basic') this.typeText('R\n')
+  /** RUN a BASIC image; machine code via the ES monitor (M, J). The 2K OS has no monitor: false. */
+  startImage(img: ProgramImage): boolean {
+    const keyword = this.profile.editor === 'keyword'
+    if (img.kind === 'basic') {
+      if (keyword) this.tap(...this.keys.tapsForCode(0x2b)) // 2K: + = RUN
+      else this.typeText('R\n')
+    } else if (keyword) return false
     else this.typeText(`M\nJ${hex4(img.start)}\n`)
+    return true
   }
 
   /** Auto-typing a listing or command (keys pressed by hand don't count). */

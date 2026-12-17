@@ -1,6 +1,21 @@
+import { useEffect } from 'react'
 import type { Emulator, Speed } from '../emu/runner'
 import type { RamSize } from '../emu/systems'
-import { useEmuRefresh } from '../hooks'
+import type { VideoMode } from '../emu/video6k'
+import { useEmuRefresh, useStoredState } from '../hooks'
+
+const VIDEO_MODES: { v: VideoMode; label: string; title: string }[] = [
+  {
+    v: 'steady',
+    label: 'Steady players',
+    title: 'An erased player stays on the TV until the game draws it again: no blinking. Everything else as in Original, same speed.',
+  },
+  {
+    v: 'original',
+    label: 'Original',
+    title: 'As on a real TV: one picture per 50 Hz frame. The ROM players are erased and redrawn in software, so they blink.',
+  },
+]
 
 const SPEEDS: { v: Speed; label: string }[] = [
   { v: 1, label: '1×' },
@@ -13,6 +28,10 @@ const SPEEDS: { v: Speed; label: string }[] = [
 export function MachinePanel({ emu }: { emu: Emulator }) {
   useEmuRefresh(emu, 4)
   const m = emu.machine
+  const [videoMode, setVideoMode] = useStoredState<VideoMode>('jute-tiny.videoMode', 'steady')
+  useEffect(() => {
+    m.video6k?.setMode(videoMode)
+  }, [m, videoMode])
 
   return (
     <section className="panel" aria-labelledby="machine-h">
@@ -47,6 +66,27 @@ export function MachinePanel({ emu }: { emu: Emulator }) {
         </div>
         <span className="field-value">{emu.paused ? 'paused' : `${emu.actualSpeed.toFixed(1)}× real`}</span>
       </div>
+
+      {m.video6k && (
+        <div className="field">
+          <span className="field-label" id="video-l">Display</span>
+          <div className="segmented" role="radiogroup" aria-labelledby="video-l">
+            {VIDEO_MODES.map((o) => (
+              <button
+                type="button"
+                key={o.v}
+                role="radio"
+                aria-checked={videoMode === o.v}
+                className={videoMode === o.v ? 'on' : ''}
+                title={o.title}
+                onClick={() => setVideoMode(o.v)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="field">
         <label className="field-label" htmlFor="ram">RAM</label>

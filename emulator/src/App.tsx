@@ -139,7 +139,7 @@ export default function App() {
         </div>
 
         <aside className="side">
-          {sys.editor === 'letters' && <SoftwarePanel emu={emu} />}
+          <SoftwarePanel emu={emu} />
           <ProgramPanel emu={emu} />
           <TapePanel emu={emu} />
           <MachinePanel emu={emu} />
@@ -336,6 +336,11 @@ function LettersLegend({ id }: { id: SystemId }) {
   )
 }
 
+function tapeLabel(emu: Emulator): string {
+  const d = emu.deck
+  return d.isPlaying ? 'Tape playing' : d.isRecording ? 'Tape recording' : d.armed ? 'Tape on Record' : 'Tape idle'
+}
+
 function StatusBar({ emu }: { emu: Emulator }) {
   useEmuRefresh(emu, 4)
   const m = emu.machine
@@ -345,8 +350,8 @@ function StatusBar({ emu }: { emu: Emulator }) {
     ['state', emu.paused ? 'Paused' : emu.typing ? `Typing · ${emu.player.typing}` : 'Running',
       emu.paused ? 'warn' : emu.typing ? 'busy' : 'ok', ['Paused', 'Running', 'Typing · 000']],
     ['picture', m.screenOn ? 'Picture on' : 'Picture off', m.screenOn ? 'ok' : 'off', ['Picture off']],
-    ['tape', emu.deck.isPlaying ? 'Tape playing' : emu.deck.isRecording ? 'Tape recording' : 'Tape idle',
-      emu.deck.isPlaying || emu.deck.isRecording ? 'busy' : 'off', ['Tape recording', 'Tape playing']],
+    ['tape', tapeLabel(emu), emu.deck.isPlaying || emu.deck.isRecording ? 'busy' : emu.deck.armed ? 'warn' : 'off',
+      ['Tape recording', 'Tape playing', 'Tape on Record', 'Tape idle']],
     ['ram', `${m.ramSize / 1024} KByte RAM`, 'off', []],
   ]
   return (

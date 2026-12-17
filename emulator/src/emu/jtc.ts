@@ -27,6 +27,14 @@ import { CPU_HZ, UB8830 } from './ub8830'
 import { SYSTEMS, type RamSize, type SystemProfile } from './systems'
 import { PALETTE_6K, Video6K } from './video6k'
 
+/**
+ * ES 4.0 player routines (SHOWPLAYER 1F00h, HIDEPLAYER 1F6Dh): the instructions that select the
+ * plane, and the one that writes SHOWPLAYER's 16 x 3 picture bytes. Used by the 'steady' display.
+ */
+const ES40_SHOW_SELECT = 0x1f15
+const ES40_HIDE_SELECT = 0x1f7c
+const ES40_SHOW_WRITE = 0x1f54
+
 export { RAM_SIZES, type RamSize } from './systems'
 
 /** 2K system picture (the other systems take theirs from the profile). */
@@ -76,6 +84,9 @@ export class JuTe implements Z8Host {
   readonly tapeOutEdges: number[] = []
 
   private lastVideoIrq = -Infinity
+  /** ES 4.0 SHOWPLAYER in progress: picture bytes still to write, and its Z buffer. */
+  private playerBytes = 0
+  private playerZ = 0
 
   /** Bus trace (first N external accesses after reset); null = off. */
   trace: BusCycle[] | null = null
@@ -112,6 +123,7 @@ export class JuTe implements Z8Host {
     this.video6k?.clear()
     this.keyCols.fill(0)
     this.lastVideoIrq = -Infinity
+    this.playerBytes = 0
     this.speakerEdges.length = 0
     this.startTrace()
     this.cpu.powerOn()
@@ -155,8 +167,24 @@ export class JuTe implements Z8Host {
   private write(addr: number, v: number): void {
     const vb = this.video6k
     if (vb && addr >= 0x4000 && addr < 0x6400) {
-      if (addr < 0x6000) vb.write(addr - 0x4000, v)
-      else vb.select(addr)
+      const cycle = this.cpu.totalCycles
+      if (addr < 0x6000) {
+        vb.write(addr - 0x4000, v, cycle)
+        if (this.playerBytes && this.cpu.ppc === ES40_SHOW_WRITE && --this.playerBytes === 0) vb.playerShown(this.playerZ)
+      } else {
+        vb.select(addr)
+        // ES 4.0 SHOWPLAYER/HIDEPLAYER select their plane first; Z (52h/53h) names the player
+        const pc = this.cpu.ppc
+        const r = this.cpu.regs
+        if (pc === ES40_SHOW_SELECT) {
+          this.playerZ = (r[0x52] << 8) | r[0x53]
+          this.playerBytes = 48
+          vb.playerDrawing()
+        } else if (pc === ES40_HIDE_SELECT) {
+          // BASIC variables X (4Eh) and Y (50h): where the player is
+          vb.hidePlayer((r[0x52] << 8) | r[0x53], (r[0x4e] << 8) | r[0x4f], (r[0x50] << 8) | r[0x51], cycle)
+        }
+      }
       return
     }
     const i = this.ramIndex(addr)
@@ -184,6 +212,7 @@ export class JuTe implements Z8Host {
   portRead(port: number): number {
     if (port !== 3) return 0xff // P0/P1 are the bus, P2 is free (pulled up)
     let v = 0xff & ~0x04 // P32 = 0 (recommended in the J+T errata: no test mode)
+    if (this.video6k?.busy(this.cpu.totalCycles)) v |= 0x04 // 6K board: drawing the picture, wait
     const tape = this.tapeSource ? this.tapeSource(this.cpu.totalCycles) || this.tapeIn : this.tapeIn
     if (!tape) v &= ~0x01
     return v

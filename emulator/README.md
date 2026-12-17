@@ -54,7 +54,9 @@ npm run build:artifact # single self-contained HTML in dist-artifact/
   *Grafik: Smiley (MC)* draws the same with the point graphics machine code from J+T 3/1988 (poked to FCA0h by
   the program: `CALL %FCA0` set, `%FCB0` clear, `%FCBB` read pixel X,Y), about 7× faster; needs 8 KByte RAM.
   An example's `minRam` makes *Type*/*Load* switch the RAM first.
-- *Cassette*: every SAVE is recorded as a tape (kept in the browser). To load, press `SHIFT O`, then Play.
+- *Cassette*: press **Record**, then SAVE (`SHIFT P`): that SAVE becomes a tape (kept in the browser) and
+  the deck stops by itself. Without Record nothing is kept; if a SAVE tone is heard the panel says so (Record
+  pressed during the 5 s leader still gets the whole SAVE). To load, press `SHIFT O`, then Play.
 
 ES 2.3 and ES 4.0:
 
@@ -69,13 +71,30 @@ ES 2.3 and ES 4.0:
   graphics examples of the ES 4.0 booklet (section 14.1) for ES 4.0, plus *Mystify* (a bouncing line with an
   erased trail, non-blocking key check via `CALL %81B` and register 6Dh), *Moiré* and *Fadengrafik*.
   `CALL %17F4` waits for a key.
-- *Software* (ES 4.0): 23 colour games by Wolfgang Kott (WOKO-Soft, 2015–2021, free to use), one click loads
-  and starts one (`software/es40/`, see `software/SOURCE.md`). *Load file…* takes `.bin` / `.jtc` images from
-  the [hc-ddr software page](https://hc-ddr.hucki.net/wiki/doku.php/tiny/software): raw images load at E000h
+- *Software*: games by Wolfgang Kott (WOKO-Soft, 2015–2021, free to use), 24 in colour for ES 4.0 and 2 for
+  the 2K system (Ballerspiel, Einarmiger Bandit); one click loads and starts one (`software/<system>/`, see
+  `software/SOURCE.md`). *Load file…* takes `.bin` / `.jtc` images from the [hc-ddr software page](https://hc-ddr.hucki.net/wiki/doku.php/tiny/software): raw images load at E000h
   (8000h for files named `…_8…`, switching to 32 KByte), KC files at the address in their header. BASIC
-  starts with `R`, machine code with `M` and `J<address>`. Tetris, Sokoban, Mine, Life, Wurmi, Apollo 2021 and
+  starts with `R` (2K: `+`), machine code with `M` and `J<address>`. A BASIC program that names RAM below E000h (many
+  games keep the background under a player at `Z=%8080` and up) gets enough RAM for it, usually 32 KByte:
+  with less, HIDEPLAYER reads the buffer back as FFh and leaves white blocks. Tetris, Sokoban, Mine, Life, Wurmi, Apollo 2021 and
   the ES 4.0 cassette programs all run this way.
-- Tapes are tagged with their system; the cassette panel lists only tapes of the current one.
+- A sticker or a moulded marking sits in the free corner left of the keys: little jokes after GDR type
+  plates, car badges, quality seals and emblems (`src/components/Badges.tsx`, all drawn as SVG; the
+  tooltip explains each one). A new one comes with every program typed in or loaded, or on a click.
+- *Display* (Machine panel, ES 4.0 only): the ROM's players (SHOWPLAYER/HIDEPLAYER) erase and redraw in
+  software, so a moving player blinks. The video board tells the CPU on P32 when it draws the picture, and
+  PLOT, PTEST and the players wait for the border, so games and graphics run at about the real speed (JTCEMU
+  leaves P32 at 0: about twice as fast). Both settings use this timing. *Original* shows one
+  picture per 50 Hz frame, so each move of a player is on screen for at least one frame, and players blink
+  as they did on the TV. *Steady players* (default) also keeps an erased player's 16 × 16 area as it was until the
+  player is drawn again, so players don't blink; everything else is shown as in *Original*. Some games
+  blink by design: Autorennen shows the car for 50 ms per loop (`C%830;W50` … `C%833`) and draws the
+  obstacles only while the car is erased, so with *Steady players* the car stays and the obstacles
+  still blink. The choice is saved in the browser.
+- Tapes are tagged with their system; the cassette panel lists only tapes of the current one. Record works
+  as on 2K (`S RET` = SAVE). The beeper is on the cassette pin too, so only a steady ~5 kHz leader counts as
+  a SAVE; an ES tape starts at its leader (older tapes are played from there).
 - *The originals*: the J+T articles and booklets from `public/ref/` open in a PDF popup (on GitHub Pages and
   `npm run dev`). The single-file artifact leaves the 27 MB out and links to hc-ddr.hucki.net instead.
 
@@ -92,7 +111,7 @@ ES 2.3 and ES 4.0:
 | `src/emu/ub8830.ts` | The UB 8830 D: Z8 + 2K mask ROM |
 | `src/emu/systems.ts` | The three systems: OS ROM, RAM sizes, picture, keyboard, tape and editor kind |
 | `src/emu/jtc.ts` | The board: memory map, keyboard matrix at 6000h/7000h, RAM mirroring, picture, P3 sound/tape, bus trace |
-| `src/emu/video6k.ts` | The 6K colour video board: four planes, plane select, palette |
+| `src/emu/video6k.ts` | The 6K colour video board: four planes, plane select, palette, P32 timing, what the TV shows |
 | `src/emu/keyboard.ts` | Key tables from the OS ROM (2K 0F00h; ES 2.3 0F00h/0F40h; ES 4.0 levels at 1D00h), timed key taps |
 | `src/emu/tape.ts` | Virtual cassette (2K: tone envelope on P36 → P30; ES: raw FSK signal) |
 | `src/emu/basic.ts` | Listing → keystrokes or letter form, RAM → listing |
@@ -118,6 +137,9 @@ ES 2.3 and ES 4.0:
   (0 = active), writes go to all active planes, reads AND them. Offset `(y/3)*128 + (y%3)*40 + x/8`. A 1 bit
   turns its colour on (V brightness, B, G, R as Z bits 0–3; colours as in JTCEMU). The video board's own MCU
   is not emulated. Text copy at FC00h. BASIC starts at the address in registers 06h/07h (E000h).
+  P32 = 1 while the board draws the picture: 14 ms of every 20 ms frame (manual 14.2: SHOW/HIDEPLAYER wait
+  "im ungünstigsten Fall etwa 14 ms"; the exact timing is not documented). The ROM waits for P32 = 0
+  in PLOT (083Ah), PTEST (0F0Ah), SHOWPLAYER and HIDEPLAYER (each of the 16 rows). JTCEMU leaves P32 at 0.
 
 ## Credits
 

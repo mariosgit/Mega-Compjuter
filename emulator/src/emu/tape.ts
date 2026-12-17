@@ -1,5 +1,9 @@
 /**
- * Virtual cassette recorder for the 2K OS.
+ * Virtual cassette recorder. Like a real one it records only after Record was pressed: the next SAVE
+ * (leader tone, then data) becomes a tape, then it stops by itself. Without Record a SAVE tone is
+ * only noticed (`hearing`), so the UI can say "press Record"; game sounds on the same pin never are.
+ *
+ * 2K OS:
  *
  * SAVE writes a ~5 kHz tone on P36 (with P37 low) and keys it on and off; the
  * recorder's output is rectified so that P30 = 1 means "tone present" (on-off
@@ -69,6 +73,26 @@ function cleanUp(raw: number[], halfWave: number): number[] | null {
   return out
 }
 
+/**
+ * ES tapes recorded before tapes started at the leader begin with the key beep of the SAVE command,
+ * which can confuse the loader: play them from the leader on, after a moment of silence.
+ */
+function fromLeader(segments: number[]): number[] {
+  let run = 0
+  for (let i = 0; i < segments.length; i++) {
+    const d = segments[i]
+    if (d >= LEADER_MIN && d <= LEADER_MAX) {
+      run += d
+      if (run >= LEADER_SECONDS * CPU_HZ) {
+        let from = i
+        while (from > 0 && segments[from - 1] >= LEADER_MIN && segments[from - 1] <= LEADER_MAX) from--
+        return from <= 1 ? segments : [CPU_HZ / 2, ...segments.slice(from)]
+      }
+    } else run = 0
+  }
+  return segments
+}
+
 export class TapeDeck {
   /** Called when an automatic recording is complete. */
   onRecorded: ((tape: Tape) => void) | null = null
@@ -80,6 +104,11 @@ export class TapeDeck {
 
   private playing: { segments: number[]; start: number; idx: number; segEnd: number; on: boolean } | null = null
 
+  /** Record pressed: the next SAVE is kept. */
+  armed = false
+  /** Record was pressed while the current sound was going on (pressing it during the leader counts). */
+  private armedNow = false
+
   /** 'phase': ES 2.3/4.0 raw signal; 'envelope': 2K tone present/absent. */
   readonly mode: 'envelope' | 'phase'
   private phaseRec: {
@@ -89,6 +118,8 @@ export class TapeDeck {
     /** Cycles of steady leader tone in a row; `leader` once that reached LEADER_SECONDS. */
     steady: number
     leader: boolean
+    /** Index in `segments` where the current steady run (then: the leader) began. */
+    steadyFrom: number
   } | null = null
 
   constructor(private readonly machine: JuTe) {
@@ -96,8 +127,19 @@ export class TapeDeck {
     this.mode = machine.profile.tape
   }
 
-  /** True once a SAVE leader tone is being recorded (key clicks alone don't count). */
+  /** Press Record: the next SAVE (or the one whose leader is playing now) becomes a tape. */
+  record(): void {
+    if (this.playing) return
+    this.armed = true
+  }
+
+  /** Recording a SAVE right now. */
   get isRecording(): boolean {
+    return this.armed && this.hearing
+  }
+
+  /** A SAVE leader tone is on the cassette output (key clicks and game sounds don't count). */
+  get hearing(): boolean {
     if (this.mode === 'phase') return !!this.phaseRec?.leader
     const r = this.rec
     if (!r) return false
@@ -120,11 +162,16 @@ export class TapeDeck {
   }
 
   play(tape: Tape): void {
+    this.armed = false
+    const segs = this.mode === 'phase' ? fromLeader(tape.segments) : tape.segments
     const now = this.machine.cpu.totalCycles
-    this.playing = { segments: tape.segments, start: now, idx: 0, segEnd: now + (tape.segments[0] ?? 0), on: true }
+    this.playing = { segments: segs, start: now, idx: 0, segEnd: now + (segs[0] ?? 0), on: true }
   }
 
+  /** Stop: ends playback, and a pending Record. */
   stop(): void {
+    this.armed = false
+    this.armedNow = false
     this.playing = null
     this.machine.tapeIn = false
   }
@@ -149,6 +196,7 @@ export class TapeDeck {
   update(): void {
     // the tape runs on even when the OS no longer reads it (e.g. after LOAD is done)
     if (this.playing) this.levelAt(this.machine.cpu.totalCycles)
+    if (this.armed && (this.rec || this.phaseRec)) this.armedNow = true
     if (this.mode === 'phase') return this.updatePhase()
     const m = this.machine
     const edges = m.tapeOutEdges
@@ -157,6 +205,7 @@ export class TapeDeck {
       const r = this.rec
       if (!r) {
         this.rec = { segments: [], burstStart: t, lastEdge: t, gapSum: 0, gapN: 0 }
+        if (this.armed) this.armedNow = true
         continue
       }
       const gap = t - r.lastEdge
@@ -179,8 +228,10 @@ export class TapeDeck {
     if (r && m.cpu.totalCycles - r.lastEdge > END_SILENCE) {
       r.segments.push(r.lastEdge - r.burstStart)
       this.rec = null
-      const segments = cleanUp(r.segments, r.gapN ? r.gapSum / r.gapN : 0)
+      const keep = this.takeArmed()
+      const segments = keep ? cleanUp(r.segments, r.gapN ? r.gapSum / r.gapN : 0) : null
       if (segments) {
+        this.armed = false // one SAVE per Record, then the deck stops
         const created = Date.now()
         this.onRecorded?.({
           id: created.toString(36),
@@ -202,7 +253,8 @@ export class TapeDeck {
       const p = this.phaseRec
       if (!p || t - p.last > PHASE_BREAK) {
         this.finishPhase()
-        this.phaseRec = { start: t, last: t, segments: [], steady: 0, leader: false }
+        this.phaseRec = { start: t, last: t, segments: [], steady: 0, leader: false, steadyFrom: 0 }
+        if (this.armed) this.armedNow = true
         continue
       }
       const d = t - p.last
@@ -210,10 +262,14 @@ export class TapeDeck {
       if (!p.leader) {
         const prev = p.segments[p.segments.length - 1] ?? d
         const steady = d >= LEADER_MIN && d <= LEADER_MAX && Math.abs(d - prev) < prev * 0.15
+        if (!steady) p.steadyFrom = p.segments.length + 1
         p.steady = steady ? p.steady + d : 0
         if (p.steady >= LEADER_SECONDS * CPU_HZ) p.leader = true
         // no leader yet: keep only the recent sound (a game may beep for minutes)
-        else if (p.segments.length > 50_000) p.segments.splice(0, 25_000)
+        else if (p.segments.length > 50_000) {
+          p.segments.splice(0, 25_000)
+          p.steadyFrom = Math.max(0, p.steadyFrom - 25_000)
+        }
       }
       p.segments.push(d)
     }
@@ -225,16 +281,27 @@ export class TapeDeck {
     if (p && m.cpu.totalCycles - p.last > END_SILENCE) this.finishPhase()
   }
 
+  /** Was Record pressed during the sound that just ended? Resets for the next one. */
+  private takeArmed(): boolean {
+    const was = this.armedNow
+    this.armedNow = false
+    return was
+  }
+
   private finishPhase(): void {
     const p = this.phaseRec
     this.phaseRec = null
+    if (!this.takeArmed()) return
     if (!p || !p.leader || p.last - p.start < PHASE_MIN) return
     // a SAVE always writes at least one block: "1" bits are half waves of ~1000 cycles (2 kHz).
     // A long beep (same pin) has none of them and is not a tape.
     if (p.segments.filter((d) => d > PHASE_ONE_MIN && d < PHASE_ONE_MAX).length < 16) return
     // segments[i] = time from edge i to edge i+1; level after the first edge counts as "on"
     // (the loader looks at edges only, so the polarity does not matter)
-    const segments = [...p.segments, Math.round(CPU_HZ / 1000)]
+    // the tape starts at the leader, after a moment of silence: the key beep of the SAVE command
+    // before it (half waves close to a "1" bit) would confuse the loader
+    const segments = [CPU_HZ / 2, ...p.segments.slice(p.steadyFrom), Math.round(CPU_HZ / 1000)]
+    this.armed = false // one SAVE per Record, then the deck stops
     const created = Date.now()
     this.onRecorded?.({
       id: created.toString(36),

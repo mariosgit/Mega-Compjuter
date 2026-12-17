@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Emulator } from '../emu/runner'
 import { CODE_SHIFT, LevelKeyMapper, type KeyPos } from '../emu/keyboard'
+import { KeyboardBadge } from './Badges'
 
 /**
  * On-screen keyboard laid out like the 4-row JU+TE keyboard (Abb. 16, J+T 11/1987):
@@ -120,6 +121,7 @@ function Keyboard2K({ emu }: { emu: Emulator }) {
           ))}
         </div>
       ))}
+      <KeyboardBadge emu={emu} />
     </div>
   )
 }
@@ -217,6 +219,7 @@ function LevelKeyboard({ emu, keys }: { emu: Emulator; keys: LevelKeyMapper }) {
           })}
         </div>
       ))}
+      <KeyboardBadge emu={emu} />
     </div>
   )
 }
