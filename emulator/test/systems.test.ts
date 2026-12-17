@@ -101,7 +101,12 @@ describe.each(['es23', 'es40'] as const)('%s', (id) => {
     emu.loadListing('10 PRINT "TAPE"\n20 GOTO 10')
     const before = emu.readProgram()
     type('S\n')
-    for (let t = 0; !tape && t < 30; t++) run(1)
+    let lit = false
+    for (let t = 0; !tape && t < 30; t++) {
+      run(1)
+      lit ||= emu.deck.isRecording
+    }
+    expect(lit).toBe(true) // the recorder shows the SAVE
     expect(tape).not.toBeNull()
     expect(tape!.system).toBe(id)
     expect(tape!.program).toBe(before)
@@ -190,6 +195,31 @@ describe('program files and bundled software', () => {
     expect(emu.machine.cpu.pc).toBeGreaterThanOrEqual(0x8000)
     expect(emu.machine.cpu.pc).toBeLessThan(0x8003)
   })
+
+  test('game sounds (same pin as the tape) do not light the recorder', () => {
+    const { emu, run } = boot('es40')
+    let tapes = 0
+    emu.onTapeRecorded = () => tapes++
+    const img = softwareImage('es40', softwareFor('es40').find((e) => e.name === 'Pinguin')!)
+    emu.loadImage(img)
+    emu.startImage(img)
+    let lit = false
+    let edges = 0
+    for (let t = 0; t < 15 * 4; t++) {
+      const release = emu.hold(emu.keys.special((['enter', 'left', 'right', 'up', 'down'] as const)[t % 5]))
+      for (let i = 0; i < 4; i++) {
+        const n = emu.machine.tapeOutEdges.length
+        run(0.05)
+        edges += Math.max(0, emu.machine.tapeOutEdges.length - n)
+        lit ||= emu.deck.isRecording
+      }
+      release()
+      run(0.05)
+    }
+    expect(edges).toBeGreaterThan(500) // it did play sound
+    expect(lit).toBe(false)
+    expect(tapes).toBe(0)
+  }, 60000)
 
   test.each(softwareFor('es40').map((e) => [e.name, e] as const))('ES 4.0 software: %s starts and draws', (_, e) => {
     const { emu, m, run } = boot('es40')

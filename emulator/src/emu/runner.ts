@@ -86,6 +86,11 @@ export class Emulator {
     this.player.push(...taps)
   }
 
+  /** Press keys until the returned function is called (PC keyboard, mouse on the keyboard picture). */
+  hold(taps: Tap[]): () => void {
+    return this.player.hold(taps)
+  }
+
   typeText(text: string): void {
     for (const ch of text) this.player.push(...this.keys.tapsForChar(ch))
   }
@@ -178,8 +183,9 @@ export class Emulator {
     else this.typeText(`M\nJ${hex4(img.start)}\n`)
   }
 
+  /** Auto-typing a listing or command (keys pressed by hand don't count). */
   get typing(): boolean {
-    return this.player.pending > 0
+    return this.player.typing > 0
   }
 
   // ---- main loop ----------------------------------------------------------------
@@ -193,7 +199,7 @@ export class Emulator {
     const wallStart = performance.now()
 
     // speed up only for auto-typed listings, not for a single key (games keep their pace)
-    const autoTyping = this.player.pending > 2
+    const autoTyping = this.player.typing > 2
     const fast = this.speed === 0 || autoTyping
     if (fast) {
       // as fast as possible within ~70% of the frame, typing capped at TYPING_SPEEDUP
@@ -201,7 +207,7 @@ export class Emulator {
       const cap = this.speed === 0 ? Infinity : dt * Math.max(this.speed, TYPING_SPEEDUP) * CPU_HZ
       while (performance.now() - wallStart < budgetMs && m.cpu.totalCycles - startCycle < cap) {
         this.slice()
-        if (this.speed !== 0 && this.player.pending <= 2) break
+        if (this.speed !== 0 && this.player.typing <= 2) break
       }
     } else {
       const target = startCycle + dt * this.speed * CPU_HZ

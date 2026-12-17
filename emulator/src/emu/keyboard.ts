@@ -47,6 +47,10 @@ export interface Tap {
   label?: string
   /** Extra pause after release, in seconds (e.g. the editor sorting in a line after ENTER). */
   pause?: number
+  /** Held key (PC keyboard, mouse): stays down past the hold time until released. */
+  hold?: { released: boolean }
+  /** Pressed by a person right now (not auto-typed text): doesn't count as typing. */
+  live?: boolean
 }
 
 /**
@@ -56,6 +60,9 @@ export interface Tap {
  */
 export class KeyPlayer {
   private queue: Tap[] = []
+  private current: Tap | null = null
+  /** Holds not yet released: a new key releases them (the last key pressed wins). */
+  private holds: { released: boolean }[] = []
   private phase: 'idle' | 'down' | 'up' = 'idle'
   private until = 0
   /** Measured: ~0.22 s per keystroke is reliable; shorter taps get lost now and then. */
@@ -69,12 +76,42 @@ export class KeyPlayer {
     return this.queue.length + (this.phase === 'idle' ? 0 : 1)
   }
 
+  /** Auto-typed taps still to come (keys a person holds don't count). */
+  get typing(): number {
+    return this.queue.filter((t) => !t.live).length + (this.phase === 'down' && !this.current?.live ? 1 : 0)
+  }
+
   push(...taps: Tap[]): void {
     this.queue.push(...taps)
   }
 
+  /**
+   * Press keys like a finger does: the last tap stays down (at least the hold time) until the
+   * returned function releases it. Pressing another key releases this one, so keys never pile up.
+   */
+  hold(taps: Tap[]): () => void {
+    if (!taps.length) return () => {}
+    this.releaseAll()
+    const h = { released: false }
+    this.holds.push(h)
+    const live = taps.map((t) => ({ ...t, live: true }))
+    live[live.length - 1].hold = h
+    this.queue.push(...live)
+    return () => {
+      h.released = true
+      this.holds = this.holds.filter((x) => x !== h)
+    }
+  }
+
+  releaseAll(): void {
+    for (const h of this.holds) h.released = true
+    this.holds = []
+  }
+
   clear(): void {
     this.queue = []
+    this.current = null
+    this.releaseAll()
     this.phase = 'idle'
     this.machine.keyCols.fill(0)
   }
@@ -83,7 +120,8 @@ export class KeyPlayer {
   update(): void {
     const now = this.machine.cpu.totalCycles
     const cols = this.machine.keyCols
-    if (this.phase === 'down' && now >= this.until) {
+    if (this.phase === 'down' && now >= this.until && !(this.current?.hold && !this.current.hold.released)) {
+      this.current = null
       cols.fill(0)
       this.phase = 'up'
       this.until = now + (this.gapSeconds + this.currentPause) * CPU_HZ
@@ -91,6 +129,7 @@ export class KeyPlayer {
     if (this.phase === 'up' && now >= this.until) this.phase = 'idle'
     if (this.phase === 'idle' && this.queue.length) {
       const tap = this.queue.shift()!
+      this.current = tap
       this.currentPause = tap.pause ?? 0
       cols.fill(0)
       for (const k of tap.keys) cols[k.col] |= 1 << k.row

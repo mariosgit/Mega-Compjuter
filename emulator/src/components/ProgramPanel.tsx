@@ -15,7 +15,7 @@ export function ProgramPanel({ emu }: { emu: Emulator }) {
   const typing = emu.typing
   // RAM an example needs beyond its size (e.g. machine code above the program)
   const minRam = examples.find((ex) => ex.listing === text)?.minRam
-  const remaining = emu.player.pending
+  const remaining = emu.player.typing
 
   const type = () => {
     emu.beeper.resume()

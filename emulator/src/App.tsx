@@ -58,8 +58,10 @@ export default function App() {
     return () => cancelAnimationFrame(raf)
   }, [emu])
 
-  // PC keyboard -> JU+TE keyboard
+  // PC keyboard -> JU+TE keyboard: a key stays down while it is held (games poll the keyboard),
+  // the PC's own key repeat is ignored (the OS repeats by itself)
   useEffect(() => {
+    const down = new Map<string, () => void>()
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
@@ -72,12 +74,29 @@ export default function App() {
       else if (e.key.length === 1) taps = k.tapsForChar(e.key)
       if (taps && taps.length) {
         e.preventDefault()
+        if (e.repeat) return
         emu.beeper.resume()
-        emu.tap(...taps)
+        down.get(e.code)?.()
+        down.set(e.code, emu.hold(taps))
       }
     }
+    const onUp = (e: KeyboardEvent) => {
+      down.get(e.code)?.()
+      down.delete(e.code)
+    }
+    const releaseAll = () => {
+      down.forEach((release) => release())
+      down.clear()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onUp)
+    window.addEventListener('blur', releaseAll)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('blur', releaseAll)
+      releaseAll()
+    }
   }, [emu, sys])
 
   return (
@@ -320,17 +339,26 @@ function LettersLegend({ id }: { id: SystemId }) {
 function StatusBar({ emu }: { emu: Emulator }) {
   useEmuRefresh(emu, 4)
   const m = emu.machine
-  const items: [string, string, string][] = [
-    ['state', emu.paused ? 'Paused' : emu.typing ? `Typing · ${emu.player.pending}` : 'Running', emu.paused ? 'warn' : emu.typing ? 'busy' : 'ok'],
-    ['picture', m.screenOn ? 'Picture on' : 'Picture off', m.screenOn ? 'ok' : 'off'],
-    ['tape', emu.deck.isPlaying ? 'Tape playing' : emu.deck.isRecording ? 'Tape recording' : 'Tape idle', emu.deck.isPlaying || emu.deck.isRecording ? 'busy' : 'off'],
-    ['ram', `${m.ramSize / 1024} KByte RAM`, 'off'],
+  // [key, label, tone, every label it can show]: each pill is as wide as its longest label,
+  // so the row doesn't jump when the state changes
+  const items: [string, string, string, string[]][] = [
+    ['state', emu.paused ? 'Paused' : emu.typing ? `Typing · ${emu.player.typing}` : 'Running',
+      emu.paused ? 'warn' : emu.typing ? 'busy' : 'ok', ['Paused', 'Running', 'Typing · 000']],
+    ['picture', m.screenOn ? 'Picture on' : 'Picture off', m.screenOn ? 'ok' : 'off', ['Picture off']],
+    ['tape', emu.deck.isPlaying ? 'Tape playing' : emu.deck.isRecording ? 'Tape recording' : 'Tape idle',
+      emu.deck.isPlaying || emu.deck.isRecording ? 'busy' : 'off', ['Tape recording', 'Tape playing']],
+    ['ram', `${m.ramSize / 1024} KByte RAM`, 'off', []],
   ]
   return (
     <ul className="status" aria-label="Machine status">
-      {items.map(([k, label, tone]) => (
+      {items.map(([k, label, tone, all]) => (
         <li key={k} className={`pill pill-${tone}`}>
-          {label}
+          <span>{label}</span>
+          {all.map((a) => (
+            <span key={a} className="pill-size" aria-hidden="true">
+              {a}
+            </span>
+          ))}
         </li>
       ))}
     </ul>

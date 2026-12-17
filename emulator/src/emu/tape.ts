@@ -40,6 +40,14 @@ const PHASE_MIN = CPU_HZ * 2
 /** Half-wave length of a "1" bit (one cycle of 2 kHz), with margin. */
 const PHASE_ONE_MIN = CPU_HZ / 4400
 const PHASE_ONE_MAX = CPU_HZ / 3600
+/**
+ * SAVE leader: a steady ~5 kHz tone (half waves of ~250-400 cycles) for 5 s. Only a sound with
+ * a leader that steady for this long counts as a recording; game sounds and beeps on the same
+ * pin don't light the recorder and are not kept.
+ */
+const LEADER_MIN = 150
+const LEADER_MAX = 470
+const LEADER_SECONDS = 1
 
 /**
  * Make a raw envelope tape-like: start at the leader (drops key clicks before it)
@@ -74,7 +82,14 @@ export class TapeDeck {
 
   /** 'phase': ES 2.3/4.0 raw signal; 'envelope': 2K tone present/absent. */
   readonly mode: 'envelope' | 'phase'
-  private phaseRec: { start: number; last: number; segments: number[] } | null = null
+  private phaseRec: {
+    start: number
+    last: number
+    segments: number[]
+    /** Cycles of steady leader tone in a row; `leader` once that reached LEADER_SECONDS. */
+    steady: number
+    leader: boolean
+  } | null = null
 
   constructor(private readonly machine: JuTe) {
     machine.tapeSource = (cycle) => this.levelAt(cycle)
@@ -83,10 +98,7 @@ export class TapeDeck {
 
   /** True once a SAVE leader tone is being recorded (key clicks alone don't count). */
   get isRecording(): boolean {
-    if (this.mode === 'phase') {
-      const p = this.phaseRec
-      return !!p && p.last - p.start > CPU_HZ / 2
-    }
+    if (this.mode === 'phase') return !!this.phaseRec?.leader
     const r = this.rec
     if (!r) return false
     const leader = CPU_HZ / 2
@@ -190,11 +202,20 @@ export class TapeDeck {
       const p = this.phaseRec
       if (!p || t - p.last > PHASE_BREAK) {
         this.finishPhase()
-        this.phaseRec = { start: t, last: t, segments: [] }
+        this.phaseRec = { start: t, last: t, segments: [], steady: 0, leader: false }
         continue
       }
-      p.segments.push(t - p.last)
+      const d = t - p.last
       p.last = t
+      if (!p.leader) {
+        const prev = p.segments[p.segments.length - 1] ?? d
+        const steady = d >= LEADER_MIN && d <= LEADER_MAX && Math.abs(d - prev) < prev * 0.15
+        p.steady = steady ? p.steady + d : 0
+        if (p.steady >= LEADER_SECONDS * CPU_HZ) p.leader = true
+        // no leader yet: keep only the recent sound (a game may beep for minutes)
+        else if (p.segments.length > 50_000) p.segments.splice(0, 25_000)
+      }
+      p.segments.push(d)
     }
     if (this.edgeIndex > 100_000) {
       edges.splice(0, this.edgeIndex)
@@ -207,7 +228,7 @@ export class TapeDeck {
   private finishPhase(): void {
     const p = this.phaseRec
     this.phaseRec = null
-    if (!p || p.last - p.start < PHASE_MIN) return
+    if (!p || !p.leader || p.last - p.start < PHASE_MIN) return
     // a SAVE always writes at least one block: "1" bits are half waves of ~1000 cycles (2 kHz).
     // A long beep (same pin) has none of them and is not a tape.
     if (p.segments.filter((d) => d > PHASE_ONE_MIN && d < PHASE_ONE_MAX).length < 16) return

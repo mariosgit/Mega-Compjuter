@@ -134,6 +134,16 @@ body {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.pill {
+  display: inline-grid;
+  justify-items: center;
+}
+.pill > * {
+  grid-area: 1 / 1;
+}
+.pill-size {
+  visibility: hidden;
+}
 .pill-ok {
   border-color: var(--accent);
   color: var(--accent);
@@ -730,6 +740,7 @@ select {
 /* cassette */
 .tape-status {
   display: flex;
+  min-height: 2rem; /* same height with and without the Stop button */
   align-items: center;
   gap: 8px;
   font: 0.85rem var(--mono);

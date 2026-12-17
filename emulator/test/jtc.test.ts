@@ -166,4 +166,36 @@ describe('JU+TE machine', () => {
     expect(rows()[43].slice(0, 12)).toBe('............')
     expect(rows()[59].slice(36, 44)).toBe('..###...')
   })
+
+  test('a held key stays down until released; a new key releases the one before', () => {
+    const { m, km, kp } = boot()
+    const a = km.tapsForChar('A')
+    const b = km.tapsForChar('B')
+    const down = () => m.keyCols.some((c) => c !== 0)
+    const release = kp.hold(a)
+    kp.run(1) // far longer than a tap
+    expect(down()).toBe(true)
+    release()
+    kp.run(0.01)
+    expect(down()).toBe(false)
+    kp.run(0.3)
+    kp.hold(a)
+    kp.run(0.5)
+    const releaseB = kp.hold(b) // A is let go, B follows after the gap
+    kp.run(0.5)
+    expect(kp.pending).toBe(1)
+    const pos = km.table.get(0x42)!
+    expect(m.keyCols[pos.col] & (1 << pos.row)).toBeTruthy()
+    releaseB()
+    kp.run(0.01)
+    expect(down()).toBe(false)
+    kp.run(0.3)
+    // released before it came down: an ordinary tap
+    const r = kp.hold(a)
+    r()
+    kp.run(0.05)
+    expect(down()).toBe(true)
+    kp.run(0.2)
+    expect(down()).toBe(false)
+  })
 })

@@ -82,9 +82,11 @@ export function Keyboard({ emu }: { emu: Emulator }) {
 }
 
 function Keyboard2K({ emu }: { emu: Emulator }) {
-  const press = (k: KeyDef) => {
+  const press = (k: KeyDef, held = false) => {
     emu.beeper.resume()
-    emu.tap(...emu.keys.tapsForCode(k.code))
+    const taps = emu.keys.tapsForCode(k.code)
+    if (held) holdUntilPointerUp(emu.hold(taps))
+    else emu.tap(...taps)
   }
   return (
     <div className="keyboard" role="group" aria-label="JU+TE keyboard">
@@ -97,7 +99,7 @@ function Keyboard2K({ emu }: { emu: Emulator }) {
               className={`key${k.label.length > 2 ? ' key-word' : ''}${k.code === CODE_SHIFT ? ' key-shift' : ''}`}
               onPointerDown={(e) => {
                 e.preventDefault()
-                press(k)
+                press(k, true)
               }}
               onKeyDown={(e) => {
                 if (e.key === ' ' || e.key === 'Enter') {
@@ -137,6 +139,17 @@ function codeLabel(code: number): string {
   return CODE_NAMES[code] ?? (code > 0x20 && code < 0x7f ? String.fromCharCode(code) : '')
 }
 
+/** A key on the picture stays down while the mouse button or finger is (games poll the keys). */
+function holdUntilPointerUp(release: () => void) {
+  const up = () => {
+    release()
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+  }
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}
+
 /**
  * ES 2.3 / ES 4.0 keyboard, drawn from the key tables in the EPROM. Shift keys (SHIFT, CTRL,
  * SHT1-3) latch: click one, then the key; both are held together as on the real keyboard.
@@ -150,10 +163,12 @@ function LevelKeyboard({ emu, keys }: { emu: Emulator; keys: LevelKeyMapper }) {
   const cols = Array.from({ length: 16 }, (_, c) => c).filter(used)
   const modAt = (col: number, row: number) => [...keys.modifiers].find(([, p]) => p.col === col && p.row === row)?.[0]
 
-  const press = (pos: KeyPos) => {
+  const press = (pos: KeyPos, held = false) => {
     emu.beeper.resume()
     const mods = latched.map((n) => keys.modifiers.get(n)!).filter(Boolean)
-    emu.tap({ keys: [...mods, pos] })
+    const tap = { keys: [...mods, pos] }
+    if (held) holdUntilPointerUp(emu.hold([tap]))
+    else emu.tap(tap)
     setLatched([])
   }
 
@@ -179,7 +194,7 @@ function LevelKeyboard({ emu, keys }: { emu: Emulator; keys: LevelKeyMapper }) {
                 onPointerDown={(e) => {
                   e.preventDefault()
                   if (mod) setLatched((l) => (l.includes(mod) ? l.filter((x) => x !== mod) : [...l, mod]))
-                  else press({ col, row })
+                  else press({ col, row }, true)
                 }}
                 onKeyDown={(e) => {
                   if (e.key === ' ' || e.key === 'Enter') {
